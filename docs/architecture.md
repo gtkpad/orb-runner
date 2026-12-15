@@ -1,5 +1,7 @@
 # Arquitetura do RunnerBay
 
+O build valida `VERSION` e incorpora o valor exibido por `runnerbay --version`. O [workflow de publicação](releases.md) testa e distribui os artefatos do mesmo commit.
+
 `bash build.sh` concatena os módulos Bash na ordem definida pelo build, incorpora `src/workflows.py` em um heredoc e atualiza o SHA-256 de `install.sh`. Distribua o instalador e `runnerbay.sh` da mesma revisão. O build prepara os arquivos em um diretório temporário, verifica a sintaxe e substitui cada arquivo por rename. Uma sessão já iniciada continua lendo a versão anterior. Uma interrupção entre as duas trocas pode deixar versões diferentes. O hash detecta truncamento e mistura de versões. A confiança no instalador depende da origem escolhida. `bash tests/smoke.sh` recompila em um diretório temporário e compara os dois arquivos byte a byte.
 
 - `cli.sh` interpreta a sintaxe antiga e nova e separa consultas de comandos com efeitos.

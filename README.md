@@ -18,31 +18,30 @@ Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usa
 
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon com Bash e curl. Neste checkout, execute **`bash install.sh`**. O comando abaixo instala a versão publicada na branch `main` de `gtkpad/runnerbay`.
+Use um Mac Intel ou Apple Silicon com Bash e curl. Escolha uma tag na [página de releases](https://github.com/gtkpad/runnerbay/releases/latest). Antes de executar código remoto, confira o repositório de origem. O exemplo instala a primeira release.
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/main/install.sh" | bash
+TAG=v0.1.0
+curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/$TAG/install.sh" | bash -s -- gtkpad/runnerbay "$TAG"
 ```
 
 O instalador copia a ferramenta para `~/.local/bin/runnerbay` sem `sudo` e configura o `PATH` para novas sessões do zsh ou Bash. Abra uma nova janela do Terminal para usar `runnerbay`; se quiser usá-lo imediatamente na sessão atual, execute `export PATH="$HOME/.local/bin:$PATH"`. Em outros shells, inclua o diretório no arquivo de inicialização correspondente.
 
-**Instalar a CLI não cria máquinas, não registra runners e não altera workflows.** Antes de executar código remoto, confira o repositório de origem. Para fixar uma versão, substitua `SHA` pelo hash do commit nas duas posições:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/SHA/install.sh" | bash -s -- gtkpad/runnerbay SHA
-```
+**Instalar a CLI não cria máquinas, não registra runners e não altera workflows.** Confira a versão instalada com `runnerbay --version`. Para instalar uma revisão específica, informe o SHA do commit em `TAG`.
 
 ### Instalação a partir de um clone ou ZIP
 
-Abra a pasta que contém `install.sh` e `runnerbay.sh` e execute os comandos abaixo. Esse método funciona também com um clone privado. Use a instalação local para testar recursos que ainda não chegaram à branch publicada.
+Abra a pasta que contém `install.sh` e `runnerbay.sh` e execute os comandos abaixo. Você pode baixar os dois arquivos da mesma release ou usar um clone, inclusive privado. Use a instalação local para testar mudanças em desenvolvimento.
 
 ```bash
 bash install.sh
 export PATH="$HOME/.local/bin:$PATH"
-runnerbay --help
+runnerbay --version
 ```
 
 Atualize scripts que chamavam `orb-runner` para usar `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
+
+Consulte o [histórico de versões](CHANGELOG.md) e o [procedimento de publicação](docs/releases.md).
 
 ## Agentes de IA
 

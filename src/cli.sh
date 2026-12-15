@@ -14,6 +14,7 @@ need_brew() {
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
+  runnerbay --version
   runnerbay skill [--help]  Guia offline e instalação opcional para agentes de IA
   runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
@@ -57,6 +58,10 @@ main() {
   requested=''; mode=vm
   all=0; shared=0; patch=0; count=0; targets=()
   case "${1:-}" in
+    --version)
+      [ "$#" -eq 1 ] || fail 'Use runnerbay --version sem outros argumentos.'
+      printf 'RunnerBay %s\n' "$RUNNERBAY_VERSION"
+      return ;;
     skill) shift; skill "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac

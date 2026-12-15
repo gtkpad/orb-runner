@@ -11,10 +11,12 @@ mkdir -p .github/workflows
 file=.github/workflows/jobs.yml
 cp "$base/tests/fixtures/jobs.yml" "$file"
 cp "$file" .github/workflows/dirty.yml
+cp "$base/.github/workflows/release.yml" .github/workflows/release.yml
 git add .github
 git -c user.name=test -c user.email=test@example.com commit -qm init
 echo '# edited' >> .github/workflows/dirty.yml
 python3 -I "$base/src/workflows.py" linux,windows,macos
+cmp "$base/.github/workflows/release.yml" .github/workflows/release.yml
 [ "$(grep -c USE_GITHUB_RUNNER "$file")" = 3 ]
 grep -q "orbstack' }} # keep" "$file"
 grep -q "runnerbay-macos-arm64" "$file"
@@ -28,6 +30,7 @@ git -c user.name=test -c user.email=test@example.com commit -qm modes
 for pair in linux:container macos:native; do
   git restore "$file" .github/workflows/modes.yml
   python3 -I "$base/src/workflows.py" "${pair%:*}" "${pair#*:}"
+  cmp "$base/.github/workflows/release.yml" .github/workflows/release.yml
   [ "$(grep -c USE_GITHUB_RUNNER .github/workflows/modes.yml)" = 1 ]
   grep -q "runnerbay-${pair%:*}-${pair#*:}-arm64" .github/workflows/modes.yml
   grep -q 'runs-on: orbstack' .github/workflows/modes.yml

@@ -9,10 +9,18 @@ echo running > "$tmp/power"
 echo stopped > "$tmp/mac"
 echo stopped > "$tmp/win"
 mkdir "$tmp/build"
-cp -R build.sh src install.sh "$tmp/build/"
+cp -R build.sh VERSION src install.sh "$tmp/build/"
 bash "$tmp/build/build.sh"
 cmp runnerbay.sh "$tmp/build/runnerbay.sh"
 cmp install.sh "$tmp/build/install.sh"
+cp -R "$tmp/build" "$tmp/invalid"
+for version in 01.1.0 0.1 0.1.0-rc.1; do
+  printf '%s\n' "$version" > "$tmp/invalid/VERSION"
+  if bash "$tmp/invalid/build.sh" >"$tmp/out" 2>&1; then exit 1; fi
+  grep -q 'VERSION deve usar' "$tmp/out"
+  cmp runnerbay.sh "$tmp/invalid/runnerbay.sh"
+  cmp install.sh "$tmp/invalid/install.sh"
+done
 cp -R "$tmp/build" "$tmp/updated"
 echo 'Nova versão' >> "$tmp/updated/src/SKILL.md"
 bash "$tmp/updated/build.sh"
@@ -25,9 +33,14 @@ bash install.sh
 [ "$(grep -c '>>> runnerbay PATH' "$HOME/.zshrc")" = 1 ]
 [ ! -e "$HOME/.local/bin/orb-runner" ] && [ ! -L "$HOME/.local/bin/orb-runner" ] || exit 1
 cli=$HOME/.local/bin/runnerbay
+version=$(<VERSION)
+[ "$(cd "$tmp"; "$cli" --version)" = "RunnerBay $version" ]
+[ ! -e "$tmp/calls" ] && [ ! -e "$tmp/.config/runnerbay" ] || exit 1
+"$cli" --help | grep -q -- --version
 "$cli" --help | grep -q -- --todos
 "$cli" --help | grep -q 'runnerbay skill'
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "unexpected success $*"; exit 1; fi; }
+reject "$cli" --version a/b
 reject "$cli" --todos a/b
 reject "$cli" --ajustar a/b
 reject "$cli" --unknown

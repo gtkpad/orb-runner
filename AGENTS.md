@@ -11,6 +11,7 @@ Em `src/providers/`, o modo padrão `vm` usa OrbStack, Tart ou UTM. Os modos `co
 Execute na raiz do repositório.
 
 - `bash build.sh` gera `runnerbay.sh`, verifica a sintaxe e atualiza o SHA-256 em `install.sh`. Após editar fontes, inclua os dois artefatos no mesmo commit.
+- `VERSION` define a versão exibida por `runnerbay --version`. Para lançar uma versão, atualize o [changelog](CHANGELOG.md) e siga o [procedimento de publicação](docs/releases.md).
 - `bash runnerbay.sh --help` apresenta a CLI. Sem argumentos ela pode registrar um runner.
 - `bash runnerbay.sh skill` exibe o guia offline. Mantenha a ativação em `src/SKILL.md`, o guia em `src/guide.md` e as operações de instalação em `src/skill.sh`. Preserve o despacho antes da autenticação e do acesso ao inventário.
 - `bash install.sh` instala a CLI em `~/.local/bin` e configura o PATH.

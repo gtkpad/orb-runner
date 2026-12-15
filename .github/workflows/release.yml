@@ -1,0 +1,88 @@
+name: Publicar release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão em VERSION, sem o prefixo v'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runnerbay-release
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    runs-on: [macos-15]
+    timeout-minutes: 20
+    steps:
+      - name: Conferir branch
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Acione a release na branch main.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Conferir versão e gerar os artefatos
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$RELEASE_VERSION" != "$(<VERSION)" ]]; then
+            echo 'A versão solicitada deve corresponder a VERSION.' >&2
+            exit 1
+          fi
+          bash build.sh
+          git diff --exit-code -- runnerbay.sh install.sh
+      - name: Rodar as quatro suítes
+        shell: bash
+        run: |
+          bash tests/smoke.sh
+          bash tests/workflows.sh
+          bash tests/modes.sh
+          bash tests/native.sh
+
+  publicar:
+    needs: validar
+    runs-on: [ubuntu-24.04]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publicar no GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(<VERSION)"
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo 'main avançou. Confira o novo commit antes de acionar a release.' >&2
+            exit 1
+          fi
+          existing_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [[ -n "$existing_tag" ]]; then
+            echo "A tag $tag já existe." >&2
+            exit 1
+          fi
+          notes=$(mktemp)
+          trap 'rm -f "$notes"' EXIT
+          awk -v heading="## $tag" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "Inclua as notas de $tag em CHANGELOG.md." >&2
+            exit 1
+          fi
+          gh release create "$tag" install.sh runnerbay.sh \
+            --target "$GITHUB_SHA" --title "RunnerBay $tag" --notes-file "$notes" --latest

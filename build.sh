@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+version=$(<VERSION)
+[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+  printf '%s\n' 'Erro: VERSION deve usar MAJOR.MINOR.PATCH sem zeros à esquerda.' >&2
+  exit 1
+}
 # Trocar por rename mantém íntegro o script que outra sessão já abriu.
 tmp=$(mktemp -d .runnerbay-build.XXXXXXXX)
 trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
@@ -17,7 +22,7 @@ trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
   echo '  cd "$(git rev-parse --show-toplevel)"'
   echo "  python3 -I - \"\$systems\" \"\$mode\" <<'PY'"
   cat src/workflows.py
-  printf 'PY\n}\nmain "$@"\n'
+  printf 'PY\n}\nreadonly RUNNERBAY_VERSION=%s\nmain "$@"\n' "$version"
 } > "$tmp/runnerbay.sh"
 bash -n "$tmp/runnerbay.sh"
 digest=$(shasum -a 256 < "$tmp/runnerbay.sh" | cut -d' ' -f1)
