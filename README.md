@@ -4,7 +4,7 @@ Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas 
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. No container, os testes confirmaram a limpeza entre jobs e a retomada após reiniciar o container. O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. O container e o runner nativo também concluíram jobs simultâneos no mesmo repositório. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. No container, os testes confirmaram a limpeza entre jobs e a retomada após reiniciar o container. O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. Os três ambientes executaram [builds simultâneos de validação](docs/architecture.md#builds-e-recuperação) de Python, TypeScript e .NET. O Mac também compilou e executou Swift. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
@@ -58,7 +58,7 @@ runnerbay install dono/projeto --os macos --mode native
 runnerbay register dono/projeto --os macos --mode native
 ```
 
-**Use apenas código confiável.** Os dois ambientes persistem entre jobs. O modo nativo executa código no Mac com uma conta dedicada. O container compartilha a VM Linux do OrbStack. Use a etiqueta exata da tabela sem acrescentar `self-hosted` aos novos modos.
+**Use apenas código confiável.** Os dois ambientes persistem entre jobs. Antes de tornar um projeto público ou transferi-lo, pare seus runners e remova os registros no GitHub. O modo nativo executa código no Mac com uma conta dedicada. O container compartilha a VM Linux do OrbStack. Use a etiqueta exata da tabela sem acrescentar `self-hosted` aos novos modos.
 
 Um projeto pode ter vários modos. `runnerbay status` mostra todos. Se a seleção incluir modos diferentes, informe `--mode` em `start`, `stop`, `restart` e `logs`. Por exemplo, `runnerbay stop linux dono/projeto --mode container` preserva o Ubuntu do projeto.
 
