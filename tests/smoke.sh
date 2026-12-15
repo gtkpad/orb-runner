@@ -56,7 +56,7 @@ rm "$tmp/api-error"
 "$cli" restart linux
 "$cli" logs linux
 SPACE=2 reject "$cli" install --os macos
-for os in macos; do
+for os in macos windows; do
   export LABEL=runnerbay-$os-arm64 NAME=runnerbay-$os-22
   if [ "$os" = macos ]; then echo running > "$tmp/mac"; else echo started > "$tmp/win"; fi
   "$cli" register a/b --os "$os"
@@ -64,6 +64,8 @@ for os in macos; do
   "$cli" restart "$os"
   "$cli" stop "$os"
 done
+echo running > "$tmp/mac"
+reject "$cli" start windows
 unset NAME LABEL
 export VM=gha-user-1 OWNER=owner-1
 mv "$tmp/.config/runnerbay" "$tmp/previous"
@@ -71,3 +73,6 @@ mv "$tmp/.config/runnerbay" "$tmp/previous"
 "$cli" stop linux | grep 'afeta a/b'
 echo 'smoke OK'
 bash tests/workflows.sh
+mkdir "$tmp/seed"
+( source src/providers/utm.sh; scope=repo-22; windows_seed "$tmp/seed" )
+python3 -I -c 'import xml.etree.ElementTree as ET, sys; ET.parse(sys.argv[1])' "$tmp/seed/Autounattend.xml"

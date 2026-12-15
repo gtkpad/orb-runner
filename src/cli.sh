@@ -15,15 +15,15 @@ usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
   runnerbay doctor
-  runnerbay install [--os linux|macos]
-  runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,macos]
+  runnerbay install [--os linux|macos|windows]
+  runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
-  runnerbay status [linux|macos] [dono/repo]
-  runnerbay start|stop|restart|logs linux|macos [dono/repo]
+  runnerbay status [linux|windows|macos] [dono/repo]
+  runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
 entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
-atual e permite voltar com USE_GITHUB_RUNNER=true.
+atual e permite voltar com USE_GITHUB_RUNNER=true. Windows experimental.
 HELP
 }
 
@@ -37,7 +37,7 @@ doctor() {
   if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
   if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
   gh api user --jq .login || echo 'Confira a autenticação.'
-  for os in linux macos; do
+  for os in linux macos windows; do
     printf '%s: ' "$os"
     (capacity; echo 'capacidade suficiente') || true
   done
@@ -55,7 +55,7 @@ main() {
   case "$action" in
     doctor) [ "$#" = 0 ] || fail 'Use runnerbay doctor'; doctor; return ;;
     status|start|stop|restart|logs)
-      case "${1:-}" in linux|macos) platform=$1; shift;; esac
+      case "${1:-}" in linux|macos|windows) platform=$1; shift;; esac
       [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.'
       [ "$#" -le 1 ] || fail 'Informe um único filtro.'
       filter=${1:-}
@@ -74,7 +74,7 @@ main() {
     esac
     shift
   done
-  [[ "$systems" =~ ^(linux|macos)(,(linux|macos))*$ ]] || fail 'Sistema inválido.'
+  [[ "$systems" =~ ^(linux|windows|macos)(,(linux|windows|macos))*$ ]] || fail 'Sistema inválido.'
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
