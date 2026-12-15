@@ -79,4 +79,9 @@ touch "$tmp/removed"
 (main logs macos --mode native)
 (main stop macos --mode native)
 [ ! -e "$tmp/active" ]
+if (set -e; RID=8; export RID; main start macos --mode native) >"$tmp/conflict" 2>&1; then exit 1; fi
+grep -q divergente "$tmp/conflict"
+[ ! -e "$tmp/active" ]
+(unset remote; main start macos --mode native)
+[ -e "$tmp/active" ]
 echo 'nativo OK'

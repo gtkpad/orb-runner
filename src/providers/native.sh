@@ -173,9 +173,9 @@ native_register() {
 
 native_start() {
   native_verify
+  confirm_remote
   native_identity
   reconcile
-  confirm_remote
   /usr/bin/sudo -n /bin/launchctl enable "system/$unit"
   /usr/bin/sudo -n /bin/launchctl bootstrap system "$plist"
 }
