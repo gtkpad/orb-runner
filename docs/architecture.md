@@ -21,10 +21,12 @@ O nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. Os registros usam 
 | Sistema e modo | Ambiente | Evidência disponível |
 | --- | --- | --- |
 | Linux `vm` | Ubuntu no OrbStack | Job ARM64 e reinício em validação anterior. Regressão local com mocks. |
-| Linux `container` | Docker do OrbStack | [Três jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
-| macOS `native` | Conta padrão e LaunchDaemon | [Binário e arquivos de configuração](macos.md#macos-nativo) verificados. Operação do serviço simulada. |
+| Linux `container` | Docker do OrbStack | [Jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
+| macOS `native` | Conta padrão e LaunchDaemon | [Jobs ARM64 em conta dedicada](macos.md#macos-nativo), isolamento de arquivo privado, bloqueio de parada durante o job e reinício do serviço. |
 | macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
 | Windows `vm` | UTM | Operações simuladas e XML validado. Falta qualificar instalação e job na VM. |
+
+Em 15/12/2026, os modos nativo e container concluíram quatro jobs cada no mesmo repositório privado. Na última rodada, os dois apareceram ocupados simultaneamente e concluíram os jobs com suas respectivas etiquetas. O teste incluiu espera controlada para observar a ocupação. A duração não mede desempenho de build.
 
 ## Compatibilidade e limites
 

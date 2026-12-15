@@ -4,7 +4,7 @@ Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas 
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. No container, três execuções confirmaram a limpeza entre jobs e a retomada após reiniciar o container. O [macOS nativo](docs/macos.md#macos-nativo) ainda precisa de um job real com a conta dedicada. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. No container, os testes confirmaram a limpeza entre jobs e a retomada após reiniciar o container. O [macOS nativo](docs/macos.md#macos-nativo) executou jobs reais em conta dedicada e confirmou o acesso ao Xcode pela linha de comando. O container e o runner nativo também concluíram jobs simultâneos no mesmo repositório. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 

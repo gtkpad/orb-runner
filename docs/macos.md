@@ -21,7 +21,7 @@ A etiqueta é `runnerbay-macos-arm64`. Pare Windows antes de iniciar. Após o pr
 
 ## macOS nativo
 
-Experimental em Apple Silicon para builds de linha de comando. O runner executa no Mac físico. Use somente repositórios privados com workflows, dependências e contribuições revisados. Não conceda acesso total ao disco, privilégios administrativos nem acesso ao Keychain pessoal.
+Validado com jobs de diagnóstico em Apple Silicon. Builds de aplicativos ainda precisam de validação no projeto de destino. O runner executa no Mac físico. Use somente repositórios privados com workflows, dependências e contribuições revisados. Não conceda acesso total ao disco, privilégios administrativos nem acesso ao Keychain pessoal.
 
 1. Obtenha o ID numérico com `gh api repos/dono/projeto --jq .id`. Para o ID 22, crie uma conta local **Padrão** chamada `rb22` em Ajustes do Sistema → Usuários e Grupos. Reserve uma conta nova por projeto, sem regras próprias de sudo ou credenciais pessoais.
 2. Na sua conta habitual, execute a sequência abaixo. O comando `install` precisa de autorização administrativa inicial. Revise a origem do bundle antes de autorizá-lo.
@@ -43,8 +43,12 @@ O serviço começa desabilitado. O registro verifica a distribuição oficial po
 
 O isolamento por conta ainda permite acesso à rede e a arquivos legíveis por outros usuários. Verifique as permissões dos seus diretórios. Antes de excluir contas ou reutilizar UIDs, pare o serviço, remova o registro no GitHub e solicite a remoção administrativa das regras, do plist e dos controles após preservar os dados necessários. A remoção da CLI deixa esses recursos instalados.
 
-### Validação sem privilégios administrativos
+### Validação em Apple Silicon
 
 Em 15/12/2026, no macOS 27.0.1 ARM64, o diagnóstico nativo passou e a verificação de conta recusou um usuário inexistente. O arquivo oficial `osx-arm64` 2.339.0 passou na conferência SHA-256 e o listener respondeu a `--version` em diretório temporário.
 
-A suíte local validou exemplos gerados de plist e sudoers com `plutil` e `visudo`, testou a limpeza com links simbólicos e simulou o ciclo de controle. Permanecem pendentes a instalação administrativa, a aplicação das permissões entre contas, um job real e a recuperação após reiniciar o Mac.
+A suíte local validou exemplos de plist e sudoers com `plutil` e `visudo` e testou a limpeza com links simbólicos. Na validação real, o macOS autorizou a preparação administrativa pela janela do sistema. A conta de teste era local, padrão, sem login interativo. O teste aplicou o bloco de instalação com verificação do UID do operador adaptada à autenticação gráfica. A CLI verificou a instalação existente e registrou o runner. O caminho de primeira instalação via sudo no Terminal continua sem teste integral.
+
+O LaunchDaemon executou o listener e o worker com o UID dedicado. O workflow manual confirmou Darwin ARM64, ausência de associação ao grupo administrador, recusa de `sudo -n true`, controles sem permissão de escrita e impossibilidade de ler ou alterar um arquivo de teste do operador com modo 0600 em `/Users/Shared`. A consulta `xcodebuild -version` retornou Xcode 27.2. Esse teste cobre um arquivo privado e um comando de diagnóstico. Não garante sigilo de arquivos compartilhados, compilação, assinatura ou isolamento de rede.
+
+O GitHub confirmou o mesmo ID após novo registro, `restart` e um ciclo de `stop` seguido de `start`. A tentativa de parada com job ocupado foi recusada. Cada job verificou a ausência do marcador deixado pelo anterior e criou o próximo marcador. O teste de partida após parada revelou uma consulta remota ausente, corrigida em `be1f3b6` e retestada no Mac. Reiniciar o serviço e reiniciar o computador são testes distintos. A recuperação após o boot do Mac continua pendente.

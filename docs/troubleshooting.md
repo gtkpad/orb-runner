@@ -32,3 +32,9 @@ A suíte smoke também chama a de workflows. É possível executar esta última 
 Em um projeto privado de teste, registre os modos escolhidos e dispare um job manual por etiqueta. Confira o usuário, a arquitetura e a ausência de acesso a um arquivo de teste privado do operador. No container confirme a ausência de `/var/run/docker.sock`. Teste a recusa de parada com job ocupado, o mesmo ID após novo registro, parada manual, reinício do Mac e convivência com as VMs. Suspenda novos disparos antes de qualquer parada planejada.
 
 Para comparar desempenho, mantenha o mesmo commit, dependências e carga. Registre modelo do Mac, versão do sistema, tempo até ficar online, duração do job, CPU, RAM em repouso e sob carga, espaço em disco e concorrência. Separe execuções com cache frio e quente. Meça também o consumo total do Mac para incluir os recursos compartilhados do OrbStack.
+
+## Validação do serviço nativo
+
+Se uma versão anterior encerrar `start` com `remote: unbound variable`, atualize a CLI para uma revisão que inclua `be1f3b6`. Confira o registro com `runnerbay status macos dono/projeto --mode native` e repita `runnerbay start macos dono/projeto --mode native`. A correção preserva a conta, o serviço e o ID do runner.
+
+Para repetir o teste de isolamento, crie um arquivo vazio com `mktemp /Users/Shared/runnerbay-check.XXXXXXXX` na conta do operador e confirme o modo 0600. No job, verifique que o arquivo existe e que o usuário dedicado não consegue ler nem escrever nele. Use somente esse arquivo descartável. Remova-o pela conta do operador após os testes.

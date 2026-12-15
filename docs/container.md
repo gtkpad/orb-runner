@@ -32,4 +32,4 @@ Em 15/12/2026, a revisão `3671680` executou três jobs manuais em um repositór
 
 Cada job exigiu que o marcador do job anterior estivesse ausente e criou um novo marcador no checkout. O primeiro marcador foi confirmado no disco entre execuções. O runner operou como UID e GID 1001, com capacidades efetivas zeradas, `NoNewPrivs=1`, sem socket Docker e sem elevação via sudo. Os limites observados nos cgroups coincidiram com os configurados.
 
-O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em repouso indicou 58,62 MiB no `docker stats`. Esses valores excluem o custo total da VM compartilhada. A validação não mediu ganho sobre o Ubuntu tradicional, concorrência, reinício do Mac ou recuperação após reinício do daemon Docker.
+O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em repouso indicou 58,62 MiB no `docker stats`. Esses valores excluem o custo total da VM compartilhada. Um quarto job foi concluído em paralelo com o runner macOS nativo. A validação não mediu ganho sobre o Ubuntu tradicional, reinício do Mac ou recuperação após reinício do daemon Docker.
