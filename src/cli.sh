@@ -14,12 +14,13 @@ need_brew() {
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
-  runnerbay doctor
+  runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
   runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
+Use --mode vm para selecionar explicitamente o modo tradicional.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
 entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
@@ -37,7 +38,8 @@ doctor() {
   if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
   if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
   gh api user --jq .login || echo 'Confira a autenticação.'
-  for os in linux macos windows; do
+  for os in ${systems//,/ }; do
+    resolve_provider
     printf '%s: ' "$os"
     (capacity; echo 'capacidade suficiente') || true
   done
@@ -46,6 +48,7 @@ doctor() {
 main() {
   root=$HOME/.config/runnerbay
   action=register; platform=''; filter=''; systems=linux
+  requested=''; mode=vm
   all=0; shared=0; patch=0; count=0; targets=()
   case "${1:-}" in
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
@@ -53,28 +56,43 @@ main() {
   case "${1:-}" in -h|--help) usage; return;; esac
   [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.'
   case "$action" in
-    doctor) [ "$#" = 0 ] || fail 'Use runnerbay doctor'; doctor; return ;;
+    doctor) systems=linux,macos,windows ;;
     status|start|stop|restart|logs)
       case "${1:-}" in linux|macos|windows) platform=$1; shift;; esac
-      [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.'
-      [ "$#" -le 1 ] || fail 'Informe um único filtro.'
-      filter=${1:-}
-      case "$action" in status|logs) ;; *) lock;; esac
-      operate; return ;;
+      [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.' ;;
   esac
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --mode)
+        [ -z "$requested" ] && [ "$#" -ge 2 ] && [ -n "$2" ] || fail 'Informe um único modo.'
+        requested=$2; shift ;;
       --todos) all=1 ;;
       --compartilhar) shared=1 ;;
       --ajustar) patch=1 ;;
-      --os) shift; systems=${1:-} ;;
+      --os)
+        case "$action" in register|install|doctor) shift; systems=${1:-} ;; *) fail 'Use o sistema como argumento posicional.';; esac ;;
       -h|--help) usage; return ;;
       -*) fail "Opção inválida: $1" ;;
       *) targets[count]=$1; count=$((count+1)) ;;
     esac
     shift
   done
+  mode=${requested:-vm}
+  case "$mode" in vm) ;; *) fail 'Modo inválido.';; esac
+  case "$action" in
+    status|start|stop|restart|logs)
+      [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
+      filter=${targets[0]:-}
+      if [ -n "$platform" ]; then os=$platform; resolve_provider; fi
+      case "$action" in status|logs) ;; *) lock;; esac
+      operate; return ;;
+  esac
   [[ "$systems" =~ ^(linux|windows|macos)(,(linux|windows|macos))*$ ]] || fail 'Sistema inválido.'
+  for os in ${systems//,/ }; do resolve_provider; done
+  if [ "$action" = doctor ]; then
+    [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'
+    doctor; return
+  fi
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
@@ -87,10 +105,11 @@ main() {
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
   authenticate
-  if [ "$action" = install ]; then os=$systems; prepare; return; fi
+  if [ "$action" = install ]; then os=$systems; resolve_provider; prepare; return; fi
   select_targets
   errors=0; total=0
   for os in ${systems//,/ }; do
+    resolve_provider
     total=$((total+count))
     set +e
     ( set -e; prepare )

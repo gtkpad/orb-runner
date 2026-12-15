@@ -7,7 +7,15 @@ lock() {
   trap 'rm -f "$root/lock"' EXIT
 }
 
+resolve_provider() {
+  case "$mode:$os" in
+    vm:linux|vm:macos|vm:windows) provider=$os ;;
+    *) fail "Combinação incompatível: $os / $mode" ;;
+  esac
+}
+
 identity() {
+  resolve_provider
   if [ "$shared" = 1 ]; then
     machine=gha-user-$owner_id; scope=owner-$owner_id
   else
@@ -26,17 +34,18 @@ identity() {
 save() {
   local tmp
   tmp=$(mktemp "$root/.entry.XXXXXXXX")
-  jq -n --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
+  jq -n --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
     --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
-    '{repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
+    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
   mv -f "$tmp" "$file"
 }
 
 load() {
   local row expected
-  row=$(jq -er '[.repo,.os,.id,.owner,.machine,.runner,.shared]|@tsv' "$1")
-  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared <<<"$row"
+  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end)]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode <<<"$row"
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
+  [ "$shared" = 0 ] || [ "$mode:$os" = vm:linux ] || fail 'Compartilhamento inválido.'
   identity
   [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
   runner_id=$saved

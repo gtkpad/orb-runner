@@ -23,6 +23,9 @@ reject() { if "$@" >"$tmp/out" 2>&1; then echo "unexpected success $*"; exit 1; 
 reject "$cli" --todos a/b
 reject "$cli" --ajustar a/b
 reject "$cli" --unknown
+reject "$cli" register a/b --mode
+reject "$cli" status --mode invalid
+reject "$cli" stop linux --mode vm --mode vm
 reject "$cli" a/public
 "$cli" git@github.com:a/b.git | grep '1 de 1'
 grep -q 'gha-repo-22' "$tmp/calls"
@@ -32,6 +35,12 @@ echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh
 "$cli" register a/b | grep '1 de 1'
+entry=$tmp/.config/runnerbay/linux-22.json
+jq -e '.mode=="vm"' "$entry" >/dev/null
+jq 'del(.mode)' "$entry" > "$tmp/legacy"
+cp "$tmp/legacy" "$entry"
+"$cli" status linux --mode vm | grep 'modo=vm'
+cmp "$tmp/legacy" "$entry"
 reject "$cli" --compartilhar a/b
 reject "$cli" register a/b a/public
 grep '1 de 2' "$tmp/out"

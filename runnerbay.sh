@@ -14,12 +14,13 @@ need_brew() {
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
-  runnerbay doctor
+  runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
   runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
+Use --mode vm para selecionar explicitamente o modo tradicional.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
 entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
@@ -37,7 +38,8 @@ doctor() {
   if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
   if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
   gh api user --jq .login || echo 'Confira a autenticação.'
-  for os in linux macos windows; do
+  for os in ${systems//,/ }; do
+    resolve_provider
     printf '%s: ' "$os"
     (capacity; echo 'capacidade suficiente') || true
   done
@@ -46,6 +48,7 @@ doctor() {
 main() {
   root=$HOME/.config/runnerbay
   action=register; platform=''; filter=''; systems=linux
+  requested=''; mode=vm
   all=0; shared=0; patch=0; count=0; targets=()
   case "${1:-}" in
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
@@ -53,28 +56,43 @@ main() {
   case "${1:-}" in -h|--help) usage; return;; esac
   [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.'
   case "$action" in
-    doctor) [ "$#" = 0 ] || fail 'Use runnerbay doctor'; doctor; return ;;
+    doctor) systems=linux,macos,windows ;;
     status|start|stop|restart|logs)
       case "${1:-}" in linux|macos|windows) platform=$1; shift;; esac
-      [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.'
-      [ "$#" -le 1 ] || fail 'Informe um único filtro.'
-      filter=${1:-}
-      case "$action" in status|logs) ;; *) lock;; esac
-      operate; return ;;
+      [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.' ;;
   esac
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --mode)
+        [ -z "$requested" ] && [ "$#" -ge 2 ] && [ -n "$2" ] || fail 'Informe um único modo.'
+        requested=$2; shift ;;
       --todos) all=1 ;;
       --compartilhar) shared=1 ;;
       --ajustar) patch=1 ;;
-      --os) shift; systems=${1:-} ;;
+      --os)
+        case "$action" in register|install|doctor) shift; systems=${1:-} ;; *) fail 'Use o sistema como argumento posicional.';; esac ;;
       -h|--help) usage; return ;;
       -*) fail "Opção inválida: $1" ;;
       *) targets[count]=$1; count=$((count+1)) ;;
     esac
     shift
   done
+  mode=${requested:-vm}
+  case "$mode" in vm) ;; *) fail 'Modo inválido.';; esac
+  case "$action" in
+    status|start|stop|restart|logs)
+      [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
+      filter=${targets[0]:-}
+      if [ -n "$platform" ]; then os=$platform; resolve_provider; fi
+      case "$action" in status|logs) ;; *) lock;; esac
+      operate; return ;;
+  esac
   [[ "$systems" =~ ^(linux|windows|macos)(,(linux|windows|macos))*$ ]] || fail 'Sistema inválido.'
+  for os in ${systems//,/ }; do resolve_provider; done
+  if [ "$action" = doctor ]; then
+    [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'
+    doctor; return
+  fi
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
@@ -87,10 +105,11 @@ main() {
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
   authenticate
-  if [ "$action" = install ]; then os=$systems; prepare; return; fi
+  if [ "$action" = install ]; then os=$systems; resolve_provider; prepare; return; fi
   select_targets
   errors=0; total=0
   for os in ${systems//,/ }; do
+    resolve_provider
     total=$((total+count))
     set +e
     ( set -e; prepare )
@@ -224,7 +243,15 @@ lock() {
   trap 'rm -f "$root/lock"' EXIT
 }
 
+resolve_provider() {
+  case "$mode:$os" in
+    vm:linux|vm:macos|vm:windows) provider=$os ;;
+    *) fail "Combinação incompatível: $os / $mode" ;;
+  esac
+}
+
 identity() {
+  resolve_provider
   if [ "$shared" = 1 ]; then
     machine=gha-user-$owner_id; scope=owner-$owner_id
   else
@@ -243,31 +270,32 @@ identity() {
 save() {
   local tmp
   tmp=$(mktemp "$root/.entry.XXXXXXXX")
-  jq -n --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
+  jq -n --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
     --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
-    '{repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
+    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
   mv -f "$tmp" "$file"
 }
 
 load() {
   local row expected
-  row=$(jq -er '[.repo,.os,.id,.owner,.machine,.runner,.shared]|@tsv' "$1")
-  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared <<<"$row"
+  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end)]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode <<<"$row"
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
+  [ "$shared" = 0 ] || [ "$mode:$os" = vm:linux ] || fail 'Compartilhamento inválido.'
   identity
   [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
   runner_id=$saved
 }
 capacity() {
   local disk ram path
-  case "$os" in
+  case "$provider" in
     linux) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
   [ "$(sysctl -n hw.memsize)" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
   local storage=$HOME
-  if [ "$os" = macos ]; then storage=${TART_HOME:-$HOME}; fi
+  if [ "$provider" = macos ]; then storage=${TART_HOME:-$HOME}; fi
   for path in "$storage" "${TMPDIR:-/tmp}"; do
     [ "$(df -Pk "$path" | awk 'END {print $4}')" -ge "$((disk*1048576))" ] || fail "Requer $disk GiB livres em $path."
   done
@@ -275,16 +303,16 @@ capacity() {
 
 prepare() {
   capacity
-  case "$os" in
+  case "$provider" in
     linux) start_orb ;;
     macos|windows)
       [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
-      "$os"_install ;;
+      "$provider"_install ;;
   esac
 }
 
 power_state() {
-  "$os"_power
+  "$provider"_power
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }
 
@@ -303,7 +331,7 @@ setup_repo() {
   if [ "$power" = absent ]; then
     [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
   fi
-  if [ "$os" = linux ]; then
+  if [ "$provider" = linux ]; then
     local alternate=gha-user-$owner_id names
     if [ "$shared" = 1 ]; then alternate=gha-repo-$repo_id; fi
     names=$(orb list -f json | jq -er 'map(.name)|join(",")')
@@ -312,12 +340,12 @@ setup_repo() {
       [ "$(orb list -f json | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
         orb -m "$alternate" -u root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
     fi
-  else
+  elif [ "$mode" = vm ]; then
     exclusive
   fi
   if [ -n "$saved" ] && [ -n "$remote" ] && [ "$saved" != "$remote" ]; then fail 'Conflito remoto.'; fi
-  "$os"_prepare
-  "$os"_register
+  "$provider"_prepare
+  "$provider"_register
   await_service
   wait_online
 }
@@ -325,7 +353,7 @@ setup_repo() {
 await_service() {
   local attempt
   for ((attempt=0; attempt<30; attempt++)); do
-    "$os"_service
+    "$provider"_service
     if [ "$service" = active ]; then return; fi
     sleep 2
   done
@@ -333,10 +361,10 @@ await_service() {
 }
 
 inspect_guest() {
-  "$os"_verify
-  "$os"_identity
+  "$provider"_verify
+  "$provider"_identity
   reconcile
-  "$os"_service
+  "$provider"_service
 }
 
 operate_machine() {
@@ -345,7 +373,7 @@ operate_machine() {
   [ "$power" != absent ] || fail "Máquina órfã: $machine"
   if [ "$action" = start ] || [ "$action" = restart ]; then
     capacity
-    if [ "$os" != linux ]; then exclusive; fi
+    if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   fi
   if [ "$power" = running ] && [ "$action" != start ]; then
     for entry in "$root"/*.json; do
@@ -367,11 +395,11 @@ operate_machine() {
       expected=$(guest systemctl list-unit-files 'actions.runner.*.service' --no-legend | awk '{print $1}' | sort)
       [ "$expected" = "$(printf '%s\n' $services | sort)" ] || fail 'Serviços fora do inventário.'
     fi
-    "$os"_stop
+    "$provider"_stop
     power=stopped
   fi
   if [ "$action" != stop ]; then
-    if [ "$power" = stopped ]; then "$os"_start; fi
+    if [ "$power" = stopped ]; then "$provider"_start; fi
     for entry in "$root"/*.json; do
       load "$entry"
       [ "$machine" = "$selected" ] || continue
@@ -384,13 +412,27 @@ operate_machine() {
 }
 
 operate() {
-  local entry seen=, found=0
+  local entry seen=,
+  local selected_mode='' entries=() n=0
   for entry in "$root"/*.json; do
     [ -f "$entry" ] || continue
     load "$entry"
     [ -z "$platform" ] || [ "$platform" = "$os" ] || continue
     [ -z "$filter" ] || [ "$filter" = "$repo" ] || continue
-    found=1
+    [ -z "$requested" ] || [ "$requested" = "$mode" ] || continue
+    if [ "$action" != status ] && [ -n "$selected_mode" ] && [ "$selected_mode" != "$mode" ]; then
+      fail 'Seleção ambígua. Informe --mode.'
+    fi
+    selected_mode=$mode
+    entries[n]=$entry; n=$((n+1))
+  done
+  if [ "$n" = 0 ]; then
+    [ "$action" = status ] || fail 'Nenhuma instalação correspondente.'
+    echo 'Nenhum registro no inventário para esta seleção.'
+    return
+  fi
+  for entry in "${entries[@]}"; do
+    load "$entry"
     case "$action" in
       status|logs)
         power_state
@@ -399,9 +441,9 @@ operate() {
         if [ "$power" = running ]; then inspect_guest; fi
         if [ "$action" = logs ]; then
           [ "$power" = running ] || fail 'Máquina desligada.'
-          "$os"_logs
+          "$provider"_logs
         else
-          printf '%s %s máquina=%s serviço=%s GitHub=%s job=%s\n' "$repo" "$machine" "$power" "$service" "$online" "$busy"
+          printf '%s %s modo=%s máquina=%s serviço=%s GitHub=%s job=%s\n' "$repo" "$machine" "$mode" "$power" "$service" "$online" "$busy"
           if [ "$power" = absent ] || [ "$remote" != "$saved" ]; then echo "Registro órfão ou divergente: $repo" >&2; fi
         fi ;;
       *)
@@ -410,10 +452,6 @@ operate() {
         ( operate_machine "$entry" ) ;;
     esac
   done
-  if [ "$found" = 0 ]; then
-    [ "$action" = status ] || fail 'Nenhuma instalação correspondente.'
-    echo 'Nenhum registro no inventário para esta seleção.'
-  fi
 }
 
 exclusive() {
@@ -421,7 +459,7 @@ exclusive() {
   [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
   for entry in "$root"/{macos,windows}-*.json; do
     [ -f "$entry" ] || continue
-    other=$(jq -er .os "$entry")
+    other=$( (load "$entry"; echo "$provider") )
     case "$other" in macos) command -v tart >/dev/null || fail 'Tart indisponível.' ;;
       windows) command -v utmctl >/dev/null || fail 'UTM indisponível.' ;;
       *) fail 'Inventário inconsistente.' ;;
