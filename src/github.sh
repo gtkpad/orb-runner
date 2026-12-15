@@ -51,6 +51,12 @@ metadata() {
   fi
 }
 
+confirm_project() (
+  expected=$repo:$owner_id:$repo_id
+  metadata "$repo"
+  [ "$repo:$owner_id:$repo_id" = "$expected" ] || fail 'Projeto ou proprietário divergente.'
+)
+
 token() {
   local value
   value=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --jq '.token')

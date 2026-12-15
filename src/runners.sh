@@ -87,6 +87,15 @@ operate_machine() {
   [ "$power" != absent ] || fail "Máquina órfã: $machine"
   if [ "$action" = start ] || [ "$action" = restart ]; then
     capacity
+    if [ "$shared" = 1 ]; then
+      for entry in "$root"/*.json; do
+        load "$entry"
+        if [ "$machine" = "$selected" ]; then confirm_project; fi
+      done
+      load "$1"
+    else
+      confirm_project
+    fi
     if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   fi
   if [ "$power" = running ] && [ "$action" != start ]; then

@@ -27,7 +27,13 @@ INSTANCE=$(printf '%064d' 124) reject "$cli" stop linux --mode container
 LABEL="$LABEL,self-hosted" reject "$cli" stop linux --mode container
 BUSY=true reject "$cli" stop linux --mode container
 [ "$(cat "$tmp/state")" = running ]
-"$cli" stop linux --mode container
+PRIVATE=false reject "$cli" restart linux --mode container
+[ "$(cat "$tmp/state")" = running ]
+PRIVATE=false "$cli" stop linux --mode container
+PRIVATE=false reject "$cli" start linux --mode container
+PROJECT_OWNER=5 reject "$cli" start linux --mode container
+PROJECT_ID=5 reject "$cli" start linux --mode container
+ARCHIVED=true reject "$cli" start linux --mode container
 [ "$(cat "$tmp/state")" = exited ]
 "$cli" start linux --mode container
 "$cli" logs linux --mode container

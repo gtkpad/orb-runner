@@ -4,7 +4,7 @@ if [ "$2" = --paginate ]; then shift; fi
 case "$2" in
  user) echo a;;
  repos/a/public) printf 'a/public\t1\t23\tfalse\tfalse\tfalse\n';;
- repos/a/b) printf 'a/b\t1\t22\ttrue\tfalse\tfalse\n';;
+ repos/a/b) printf 'a/b\t%s\t%s\t%s\t%s\tfalse\n' "${PROJECT_OWNER:-1}" "${PROJECT_ID:-22}" "${PRIVATE:-true}" "${ARCHIVED:-false}" ;;
  repos/a/b/actions/runners\?*)
    [ ! -e "$MOCK/api-error" ] || exit 1
    if [ ! -e "$MOCK/removed" ]; then
