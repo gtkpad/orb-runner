@@ -4,11 +4,11 @@ Execute jobs do GitHub Actions no Mac usando máquinas Ubuntu do OrbStack. A ins
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado** — Linux ARM64 validado com job real e reinício. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md), [diagnóstico](docs/troubleshooting.md) e [evidências](HANDOFF.md).
+**Estado** — Linux ARM64 validado com job real e reinício. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon com Bash e curl. Neste checkout, execute **`bash install.sh`**. A distribuição remota abaixo exige que a revisão RunnerBay esteja publicada em main. Até lá, main entrega a versão anterior do repositório público `gtkpad/runnerbay`:
+Use um Mac Intel ou Apple Silicon com Bash e curl. Neste checkout, execute **`bash install.sh`**. O comando abaixo instala a versão publicada na branch `main` de `gtkpad/runnerbay`.
 
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/main/install.sh" | bash
