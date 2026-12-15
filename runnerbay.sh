@@ -1,0 +1,735 @@
+#!/bin/bash
+# RunnerBay CLI. Execute no macOS com bash, sem sudo.
+# Compatível com o Bash 3.2 do macOS. Nenhum login interativo no Linux.
+set +x
+set -euo pipefail
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.orbstack/bin:/Applications/UTM.app/Contents/MacOS:/Applications/OrbStack.app/Contents/MacOS/bin"
+export GH_HOST=github.com
+unset GH_DEBUG ORBENV
+fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
+log() { printf '\n→ %s\n' "$*"; }
+need_brew() {
+  command -v brew >/dev/null 2>&1 || fail 'Para instalar ferramentas ausentes, instale o Homebrew em https://brew.sh ou instale gh e OrbStack diretamente.'
+}
+usage() {
+  cat <<'HELP'
+RunnerBay — runners privados no Mac
+  runnerbay doctor
+  runnerbay install [--os linux]
+  runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux]
+  runnerbay [register] --ajustar [--compartilhar] [--os linux]
+  runnerbay status [linux] [dono/repo]
+  runnerbay start|stop|restart|logs linux [dono/repo]
+Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
+--todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
+entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
+atual e permite voltar com USE_GITHUB_RUNNER=true.
+HELP
+}
+
+doctor() {
+  uname -sm
+  sysctl hw.memsize
+  df -h "$HOME" "${TMPDIR:-/tmp}"
+  for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
+  if command -v tart >/dev/null; then tart --version || echo 'Tart inválido'; fi
+  if command -v utmctl >/dev/null; then utmctl exec --help | grep -q -- '--input' || echo 'Atualize UTM'; fi
+  if [ "$(uname -m)" != arm64 ]; then echo 'Tart e UTM exigem Apple Silicon.'; fi
+  if [ ! -f "${RUNNERBAY_WINDOWS_ISO:-}" ]; then echo 'ISO Windows ausente.'; fi
+  gh api user --jq .login || echo 'Confira a autenticação.'
+  for os in linux; do
+    printf '%s: ' "$os"
+    (capacity; echo 'capacidade suficiente') || true
+  done
+}
+
+main() {
+  root=$HOME/.config/runnerbay
+  action=register; platform=''; filter=''; systems=linux
+  all=0; shared=0; patch=0; count=0; targets=()
+  case "${1:-}" in
+    register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
+  esac
+  case "${1:-}" in -h|--help) usage; return;; esac
+  [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.'
+  case "$action" in
+    doctor) [ "$#" = 0 ] || fail 'Use runnerbay doctor'; doctor; return ;;
+    status|start|stop|restart|logs)
+      case "${1:-}" in linux) platform=$1; shift;; esac
+      [ "$action" = status ] || [ -n "$platform" ] || fail 'Informe o sistema.'
+      [ "$#" -le 1 ] || fail 'Informe um único filtro.'
+      filter=${1:-}
+      case "$action" in status|logs) ;; *) lock;; esac
+      operate; return ;;
+  esac
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --todos) all=1 ;;
+      --compartilhar) shared=1 ;;
+      --ajustar) patch=1 ;;
+      --os) shift; systems=${1:-} ;;
+      -h|--help) usage; return ;;
+      -*) fail "Opção inválida: $1" ;;
+      *) targets[count]=$1; count=$((count+1)) ;;
+    esac
+    shift
+  done
+  [[ "$systems" =~ ^(linux)(,(linux))*$ ]] || fail 'Sistema inválido.'
+  [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
+  [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
+  if [ "$patch" = 1 ]; then
+    [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
+    python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
+  fi
+  if [ "$action" = install ]; then
+    [[ "$systems" != *,* && $((all+count+patch+shared)) = 0 ]] || fail 'Use install --os SISTEMA.'
+  fi
+  lock
+  command -v jq >/dev/null || { need_brew; brew install jq; }
+  authenticate
+  if [ "$action" = install ]; then os=$systems; prepare; return; fi
+  select_targets
+  errors=0; total=0
+  for os in ${systems//,/ }; do
+    total=$((total+count))
+    set +e
+    ( set -e; prepare )
+    result=$?
+    set -e
+    if [ "$result" != 0 ]; then errors=$((errors+count)); continue; fi
+    for target in "${targets[@]}"; do
+      set +e
+      ( set -e; setup_repo "$target" )
+      result=$?
+      set -e
+      if [ "$result" != 0 ]; then errors=$((errors+1)); fi
+    done
+  done
+  printf '%d de %d runner(s) confirmado(s) online.\n' "$((total-errors))" "$total"
+  [ "$errors" = 0 ] || exit 1
+  if [ "$patch" = 1 ]; then adjust_workflows; else echo 'Workflows intactos.'; fi
+}
+authenticate() {
+  if ! command -v gh >/dev/null 2>&1; then
+    need_brew
+    log 'Instalando GitHub CLI pelo Homebrew'
+    brew install gh
+  fi
+  if ! gh api user --silent 2>/dev/null; then
+    [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
+    log 'Autorize o GitHub CLI no navegador do Mac'
+    gh auth login --hostname github.com --web --git-protocol https --skip-ssh-key
+  fi
+  account=$(gh api user --jq '.login')
+  log "Conta ativa no GitHub: $account"
+}
+select_targets() {
+  if [ "$all" = 1 ]; then
+    rows=$(gh api --paginate 'user/repos?affiliation=owner&visibility=private&per_page=100' \
+      --jq '.[] | select(.owner.type == "User" and .archived == false and .disabled == false and .private == true) | .full_name')
+    while IFS= read -r item; do
+      [ -n "$item" ] || continue
+      targets[count]=$item; count=$((count+1))
+    done <<<"$rows"
+    [ "$count" -gt 0 ] || fail 'Nenhum repositório pessoal privado e ativo disponível.'
+  elif [ "$count" -eq 0 ]; then
+    origin=$(git remote get-url origin 2>/dev/null || true)
+    if [ -z "$origin" ]; then
+      [ "$patch" = 0 ] || fail 'Execute --ajustar na pasta do projeto com um origin do GitHub.'
+      printf 'Repositório privado (dono/nome): ' >&2
+      IFS= read -r origin || fail 'Informe dono/nome na linha de comando.'
+    fi
+    targets[0]=$origin; count=1
+  fi
+}
+metadata() {
+  repo=${1%/}
+  case "$repo" in
+    https://github.com/*) repo=${repo#https://github.com/}; repo=${repo%.git} ;;
+    git@github.com:*) repo=${repo#git@github.com:}; repo=${repo%.git} ;;
+    ssh://git@github.com/*) repo=${repo#ssh://git@github.com/}; repo=${repo%.git} ;;
+  esac
+  [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] && [ "${repo#*/}" != '..' ] && [ "${repo#*/}" != '.' ] ||
+    fail 'Use dono/repositório ou uma URL do github.com.'
+  meta=$(gh api "repos/$repo" --jq '[.full_name,.owner.id,.id,.private,.archived,.disabled] | @tsv') ||
+    fail "Sem acesso a $repo. Verifique a conta do gh e a permissão repo."
+  IFS=$'\t' read -r repo owner_id repo_id private archived disabled <<<"$meta"
+  [[ "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ ]] || fail 'GitHub não retornou os identificadores.'
+  [ "$private" = true ] && [ "$archived" = false ] && [ "$disabled" = false ] ||
+    fail "$repo não é um repositório privado ativo. Nenhum runner foi instalado para ele."
+  if [ "$all" = 1 ] && [ "${repo%%/*}" != "$account" ]; then
+    fail 'O proprietário mudou desde a listagem. Execute novamente.'
+  fi
+}
+
+token() {
+  local value
+  value=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --jq '.token')
+  [[ "$value" =~ ^[a-zA-Z0-9_.-]+$ && "$value" != null ]] || fail 'Token temporário inválido.'
+  printf '%s\n' "$value"
+}
+
+release_for() {
+  local release
+  release=$(gh api repos/actions/runner/releases/latest --jq \
+    ". as \$r | .assets[] | select(.name == (\"actions-runner-$1-$2-\" + (\$r.tag_name | ltrimstr(\"v\")) + \".$3\")) | [\$r.tag_name,.digest] | @tsv")
+  IFS=$'\t' read -r version sha <<<"$release"
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^sha256:[a-f0-9]{64}$ ]] || fail 'Versão ou SHA-256 inválido.'
+}
+
+lookup() {
+  local rows
+  rows=$(gh api --paginate "repos/$repo/actions/runners?per_page=100" --jq '.runners[] | [.id,.name,.status,.busy,([.labels[].name]|join(","))] | @tsv') || fail "Falha ao consultar runners de $repo."
+  remote=; online=ausente; busy=desconhecido
+  local rid name status active labels
+  while IFS=$'\t' read -r rid name status active labels; do
+    [ -n "$rid" ] || continue
+    [[ "$rid" =~ ^[0-9]+$ && -n "$name" && "$active" =~ ^(true|false)$ && "$status" =~ ^(online|offline)$ ]] || fail 'Resposta de runners inválida.'
+    if [ "$name" != "$runner_name" ]; then
+      [ "$rid" != "$saved" ] || fail "ID $rid com outro nome."
+      continue
+    fi
+    [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    remote=$rid; online=$status; busy=$active
+  done <<<"$rows"
+}
+
+reconcile() {
+  [[ "$runner_id" =~ ^[0-9]+$ && ( -z "$saved" || "$saved" = "$runner_id" ) && ( -z "$remote" || "$remote" = "$runner_id" ) ]] || fail "Identidade divergente: $repo"
+}
+
+confirm_remote() {
+  lookup
+  [ "$remote" = "$runner_id" ] && [[ "$runner_id" =~ ^[0-9]+$ ]] || fail "Registro órfão ou divergente: $repo"
+}
+
+wait_online() {
+  local attempt
+  for ((attempt=0; attempt<30; attempt++)); do
+    confirm_remote
+    if [ "$online" = online ]; then
+      printf '✓ %s online em %s (%s)\n' "$repo" "$machine" "$runner_id"
+      return
+    fi
+    sleep 3
+  done
+  fail "GitHub não confirmou $runner_name online."
+}
+lock() {
+  umask 077
+  [ ! -L "$root" ] || fail 'Inventário é um link.'
+  mkdir -p "$root"
+  chmod 700 "$root"
+  shlock -p "$$" -f "$root/lock" || fail 'Outra operação em execução.'
+  trap 'rm -f "$root/lock"' EXIT
+}
+
+identity() {
+  if [ "$shared" = 1 ]; then
+    machine=gha-user-$owner_id; scope=owner-$owner_id
+  else
+    machine=gha-repo-$repo_id; scope=repo-$repo_id
+  fi
+  user=gha$repo_id; dir=/home/$user/actions-runner
+  runner_name=orb-$repo_id; label=orbstack
+  if [ "$os" != linux ]; then
+    label=runnerbay-$os-arm64
+    machine=runnerbay-$os-$repo_id
+    runner_name=$machine
+  fi
+  file=$root/$os-$repo_id.json
+}
+
+save() {
+  local tmp
+  tmp=$(mktemp "$root/.entry.XXXXXXXX")
+  jq -n --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
+    --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
+    '{repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
+  mv -f "$tmp" "$file"
+}
+
+load() {
+  local row expected
+  row=$(jq -er '[.repo,.os,.id,.owner,.machine,.runner,.shared]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared <<<"$row"
+  [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
+  identity
+  [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
+  runner_id=$saved
+}
+capacity() {
+  local disk ram path
+  case "$os" in
+    linux) disk=8; ram=4 ;;
+    macos) disk=80; ram=12 ;;
+    windows) disk=96; ram=12 ;;
+  esac
+  [ "$(sysctl -n hw.memsize)" -ge "$((ram*1073741824))" ] || fail "RAM mínima: $ram GiB."
+  local storage=$HOME
+  if [ "$os" = macos ]; then storage=${TART_HOME:-$HOME}; fi
+  for path in "$storage" "${TMPDIR:-/tmp}"; do
+    [ "$(df -Pk "$path" | awk 'END {print $4}')" -ge "$((disk*1048576))" ] || fail "Requer $disk GiB livres em $path."
+  done
+}
+
+prepare() {
+  capacity
+  case "$os" in
+    linux) start_orb ;;
+    macos|windows)
+      [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
+      "$os"_install ;;
+  esac
+}
+
+power_state() {
+  "$os"_power
+  case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
+}
+
+setup_repo() {
+  local saved='' runner_id='' original
+  capacity
+  metadata "$1"
+  identity
+  if [ -f "$file" ]; then
+    original=$repo:$machine:$owner_id
+    load "$file"
+    [ "$original" = "$repo:$machine:$owner_id" ] || fail 'Modo ou identidade mudou. Nada substituído.'
+  fi
+  lookup
+  power_state
+  if [ "$power" = absent ]; then
+    [ -z "$saved$remote" ] || fail "Registro órfão: $repo"
+  fi
+  if [ "$os" = linux ]; then
+    local alternate=gha-user-$owner_id names
+    if [ "$shared" = 1 ]; then alternate=gha-repo-$repo_id; fi
+    names=$(orb list -f json | jq -er 'map(.name)|join(",")')
+    if [[ ",$names," == *",$alternate,"* && -z "$saved" ]]; then
+      [ "$shared" = 0 ] && [ -z "$remote" ] || fail 'Possível instalação em outro modo.'
+      [ "$(orb list -f json | jq -r --arg m "$alternate" '.[]|select(.name==$m)|.state')" = running ] &&
+        orb -m "$alternate" -u root test ! -e "$dir" || fail 'Confira a instalação compartilhada antes de prosseguir.'
+    fi
+  else
+    exclusive
+  fi
+  if [ -n "$saved" ] && [ -n "$remote" ] && [ "$saved" != "$remote" ]; then fail 'Conflito remoto.'; fi
+  "$os"_prepare
+  "$os"_register
+  await_service
+  wait_online
+}
+
+await_service() {
+  local attempt
+  for ((attempt=0; attempt<30; attempt++)); do
+    "$os"_service
+    if [ "$service" = active ]; then return; fi
+    sleep 2
+  done
+  fail "Serviço inativo: $repo"
+}
+
+inspect_guest() {
+  "$os"_verify
+  "$os"_identity
+  reconcile
+  "$os"_service
+}
+
+operate_machine() {
+  local selected=$machine entry affected='' services='' expected
+  power_state
+  [ "$power" != absent ] || fail "Máquina órfã: $machine"
+  if [ "$action" = start ] || [ "$action" = restart ]; then
+    capacity
+    if [ "$os" != linux ]; then exclusive; fi
+  fi
+  if [ "$power" = running ] && [ "$action" != start ]; then
+    for entry in "$root"/*.json; do
+      load "$entry"
+      [ "$machine" = "$selected" ] || continue
+      affected="$affected $repo"
+    done
+    printf '%s afeta%s\n' "$selected" "$affected"
+    for entry in "$root"/*.json; do
+      load "$entry"
+      [ "$machine" = "$selected" ] || continue
+      confirm_remote
+      inspect_guest
+      [ "$busy" = false ] && [ "$online" = online ] && [ "$service" = active ] || fail "$repo ocupado ou estado incerto."
+      services="$services $unit"
+    done
+    load "$1"
+    if [ "$shared" = 1 ]; then
+      expected=$(guest systemctl list-unit-files 'actions.runner.*.service' --no-legend | awk '{print $1}' | sort)
+      [ "$expected" = "$(printf '%s\n' $services | sort)" ] || fail 'Serviços fora do inventário.'
+    fi
+    "$os"_stop
+    power=stopped
+  fi
+  if [ "$action" != stop ]; then
+    if [ "$power" = stopped ]; then "$os"_start; fi
+    for entry in "$root"/*.json; do
+      load "$entry"
+      [ "$machine" = "$selected" ] || continue
+      lookup
+      inspect_guest
+      await_service
+      wait_online
+    done
+  fi
+}
+
+operate() {
+  local entry seen=, found=0
+  for entry in "$root"/*.json; do
+    [ -f "$entry" ] || continue
+    load "$entry"
+    [ -z "$platform" ] || [ "$platform" = "$os" ] || continue
+    [ -z "$filter" ] || [ "$filter" = "$repo" ] || continue
+    found=1
+    case "$action" in
+      status|logs)
+        power_state
+        lookup
+        service=desconhecido
+        if [ "$power" = running ]; then inspect_guest; fi
+        if [ "$action" = logs ]; then
+          [ "$power" = running ] || fail 'Máquina desligada.'
+          "$os"_logs
+        else
+          printf '%s %s máquina=%s serviço=%s GitHub=%s job=%s\n' "$repo" "$machine" "$power" "$service" "$online" "$busy"
+          if [ "$power" = absent ] || [ "$remote" != "$saved" ]; then echo "Registro órfão ou divergente: $repo" >&2; fi
+        fi ;;
+      *)
+        [[ "$seen" != *",$machine,"* ]] || continue
+        seen=$seen$machine,
+        ( operate_machine "$entry" ) ;;
+    esac
+  done
+  if [ "$found" = 0 ]; then
+    [ "$action" = status ] || fail 'Nenhuma instalação correspondente.'
+    echo 'Nenhum registro no inventário para esta seleção.'
+  fi
+}
+
+exclusive() {
+  local entry other listing
+  [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
+  for entry in "$root"/{macos,windows}-*.json; do
+    [ -f "$entry" ] || continue
+    other=$(jq -er .os "$entry")
+    case "$other" in macos) command -v tart >/dev/null || fail 'Tart indisponível.' ;;
+      windows) command -v utmctl >/dev/null || fail 'UTM indisponível.' ;;
+      *) fail 'Inventário inconsistente.' ;;
+    esac
+  done
+  if command -v tart >/dev/null; then
+    listing=$(tart list --source local --format json | jq -er --arg m "$machine" '
+      map(select((.Name|startswith("runnerbay-macos-")) and .Name!=$m and (.State|ascii_downcase)!="stopped")) | length')
+    [ "$listing" = 0 ] || fail 'Outra VM RunnerBay Tart está ativa.'
+  fi
+  if command -v utmctl >/dev/null; then
+    listing=$(utmctl list | awk -v m="$machine" '
+      NR==1 && $1=="UUID" && $2=="Status" {ok=1}
+      $3~/^runnerbay-windows-/ && $3!=m && $2!="stopped" {print $3}
+      END {if (!ok) exit 1}')
+    [ -z "$listing" ] || fail "Outra VM UTM ativa: $listing"
+  fi
+}
+guest() { orb -m "$machine" -u root "$@"; }
+start_orb() {
+  if ! command -v orb >/dev/null 2>&1; then
+    if [ ! -d /Applications/OrbStack.app ] && [ ! -d "$HOME/Applications/OrbStack.app" ]; then
+      need_brew
+      log 'Instalando OrbStack pelo Homebrew'
+      brew install --cask orbstack
+    fi
+    log 'Conclua a abertura inicial do OrbStack no Mac se for solicitado'
+    open -a OrbStack
+    for ((i=0; i<120; i++)); do
+      if command -v orb >/dev/null 2>&1; then break; fi
+      sleep 1
+    done
+    command -v orb >/dev/null 2>&1 || fail 'Conclua a configuração do OrbStack e execute novamente.'
+  fi
+  orb start
+}
+linux_prepare() {
+  if [ "$power" = absent ]; then
+    orb create --isolated ubuntu:noble "$machine"
+    guest bash -c 'set -C; printf "%s\n" "$1" > /etc/orb-actions-owner' _ "$scope"
+  elif [ "$power" = stopped ]; then
+    orb start "$machine"
+  fi
+  linux_verify
+  guest bash -s <<'LINUX'
+set -euo pipefail
+cd /
+[ ! -d /mnt/mac/Users ] || { echo 'Compartilhamento com o Mac encontrado. Verifique o isolamento.' >&2; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+if [ ! -f /var/lib/orb-actions-ready-v1 ]; then
+  echo 'Preparando Git, Python, compiladores, Docker Engine, Compose e Buildx...'
+  apt() { apt-get -o Acquire::Retries=3 -o DPkg::Lock::Timeout=180 -q "$@"; }
+  apt update
+  apt install -y --no-install-recommends ca-certificates curl git git-lfs jq tar gzip unzip zip \
+    openssh-client build-essential python3 python3-venv python3-pip libicu74 libssl3t64 \
+    libkrb5-3 zlib1g liblttng-ust1t64 libunwind8 rsync
+  install -dm0755 /etc/apt/keyrings
+  curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod 0644 /etc/apt/keyrings/docker.asc
+  cat > /etc/apt/sources.list.d/docker.sources <<REPO
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: noble
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+REPO
+  apt update
+  apt install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  systemctl enable --now docker.service
+  docker compose version
+  docker buildx version
+  docker run --rm hello-world >/dev/null || {
+    echo 'Falha no teste do Docker. Confira a rede, o Docker Hub e a versão do OrbStack (2.2.2 ou mais recente).' >&2
+    exit 1
+  }
+  touch /var/lib/orb-actions-ready-v1
+else
+  systemctl start docker.service
+  docker info >/dev/null
+fi
+LINUX
+}
+
+linux_register() {
+  local state unit
+  state=$(guest bash -s -- "$user" "$dir" <<'LINUX'
+set -euo pipefail
+user=$1; dir=$2
+cd /
+if ! id "$user" >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash --groups docker "$user"
+fi
+[ "$(getent passwd "$user" | cut -d: -f6)" = "/home/$user" ]
+runuser -u "$user" -- docker info >/dev/null
+[ ! -L "$dir" ]
+if [ -s "$dir/.runner" ]; then echo registered
+elif [ -e "$dir/.credentials" ] || [ -e "$dir/.service" ]; then exit 1
+else echo new; fi
+LINUX
+)
+  if [ "$state" = registered ]; then
+    linux_identity
+    reconcile
+    if [ -z "$remote" ]; then
+      if guest test -s "$dir/.service"; then linux_service; fi
+      guest bash -s -- "$dir" <<'LINUX'
+set -eu
+cd "$1"
+if [ -s .service ]; then
+  unit=$(cat .service)
+  [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
+  systemctl stop "$unit"
+fi
+backup=$(mktemp -d .previous.XXXXXXXX)
+for file in .runner .credentials .credentials_rsaparams; do
+  if [ -e "$file" ]; then mv "$file" "$backup/"; fi
+done
+LINUX
+      state=recover
+    fi
+  elif [ "$state" != new ] || [ -n "$remote$saved" ]; then
+    fail 'Conflito de registro.'
+  fi
+  if [ "$state" = new ]; then
+    release_for linux "$arch" tar.gz
+    guest bash -s -- "$user" "$dir" "$version" "$arch" "${sha#sha256:}" <<'LINUX'
+set -euo pipefail
+user=$1; dir=$2; version=$3; arch=$4; checksum=$5
+archive=actions-runner-linux-$arch-${version#v}.tar.gz
+install -d -m 0700 /var/cache/orb-actions
+cd /var/cache/orb-actions
+if ! echo "$checksum  $archive" | sha256sum --check --status 2>/dev/null; then
+  part=$(mktemp .download.XXXXXXXX)
+  trap 'rm -f "$part"' EXIT
+  curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+    "https://github.com/actions/runner/releases/download/$version/$archive" -o "$part"
+  echo "$checksum  $part" | sha256sum --check
+  mv "$part" "$archive"
+fi
+install -d -m 0700 -o "$user" -g "$(id -gn "$user")" "$dir"
+runuser -u "$user" -- tar -xzf - -C "$dir" < "$archive"
+LINUX
+  fi
+  if [ "$state" != registered ]; then
+    log "Registrando $repo pelo GitHub CLI"
+    # shellcheck disable=SC2016
+    token |
+      orb -m "$machine" -u "$user" bash -c '
+        set +x
+        set -euo pipefail
+        cd "$1"
+        IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN || [ -n "${ACTIONS_RUNNER_INPUT_TOKEN:-}" ]
+        [ -n "$ACTIONS_RUNNER_INPUT_TOKEN" ] && [ "$ACTIONS_RUNNER_INPUT_TOKEN" != null ] || exit 1
+        export ACTIONS_RUNNER_INPUT_TOKEN
+        exec ./config.sh --unattended --url "https://github.com/$2" --name "$3" --labels orbstack --work _work
+      ' _ "$dir" "$repo" "$runner_name"
+  fi
+  linux_identity
+  confirm_remote
+  save
+  if guest test -s "$dir/.service"; then linux_service; fi
+  guest bash -s -- "$user" "$dir" <<'LINUX'
+set -euo pipefail
+cd "$2"
+if [ ! -s .service ]; then ./svc.sh install "$1"; fi
+unit=$(cat .service)
+[[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
+systemctl enable --now "$unit"
+systemctl is-active --quiet "$unit"
+LINUX
+}
+linux_power() {
+  local listing
+  orb status >/dev/null || fail 'OrbStack indisponível.'
+  listing=$(orb list -f json) || fail 'Falha ao listar máquinas OrbStack.'
+  power=$(jq -er --arg m "$machine" '
+    if type!="array" then error("lista") else map(select(.name==$m)) end |
+    if length==0 then "absent"
+    elif length==1 and .[0].config.isolated and .[0].image.distro=="ubuntu" and .[0].image.version=="noble"
+    then .[0].state else error("VM incompatível") end' <<<"$listing")
+}
+
+linux_verify() {
+  [ "$(guest cat /etc/orb-actions-owner)" = "$scope" ] || fail "Propriedade inválida: $machine"
+  case "$(guest dpkg --print-architecture):$(uname -m)" in
+    arm64:arm64) arch=arm64 ;;
+    amd64:x86_64) arch=x64 ;;
+    *) fail 'Arquitetura Linux incompatível.' ;;
+  esac
+}
+
+linux_identity() {
+  runner_id=$(guest jq -er --arg n "$runner_name" --arg url "https://github.com/$repo" \
+    'select(.agentName==$n and .gitHubUrl==$url) | .agentId' "$dir/.runner")
+}
+
+linux_service() {
+  unit=$(guest cat "$dir/.service")
+  [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]] || fail 'Serviço inválido.'
+  [ "$(guest systemctl show "$unit" -p User --value)" = "$user" ] || fail 'Usuário de serviço divergente.'
+  [ "$(guest systemctl show "$unit" -p WorkingDirectory --value)" = "$dir" ] || fail 'Diretório de serviço divergente.'
+  service=$(guest systemctl is-active "$unit" || true)
+  service=${service:-unknown}
+}
+linux_logs() { guest journalctl -u "$unit" -n 40 --no-pager; }
+linux_start() { orb start "$machine"; }
+linux_stop() { orb stop "$machine"; }
+adjust_workflows() {
+  cd "$(git rev-parse --show-toplevel)"
+  python3 -I - "$systems" <<'PY'
+import sys, os, re, subprocess, tempfile
+from pathlib import Path
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+labels = {
+    "linux": ("orbstack", {"ubuntu-latest", "ubuntu-24.04"}),
+    "macos": ("runnerbay-macos-arm64", {"macos-latest", "macos-15", "macos-14"}),
+    "windows": ("runnerbay-windows-arm64", {"windows-latest", "windows-2025", "windows-2022"}),
+}
+selected = sys.argv[1].split(",")
+
+def adjust(text):
+    lines = text.splitlines(True)
+    rows = [(i, len(line)-len(line.lstrip(" ")), line.strip())
+            for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")]
+    starts = [pos for pos, (_, n, s) in enumerate(rows)
+              if n == 0 and re.fullmatch(r"jobs:\s*(?:#.*)?", s)]
+    if len(starts) != 1 or any(s.startswith(("---", "...")) for _, _, s in rows):
+        return text, 0, 1
+    jobs = []
+    for row in rows[starts[0]+1:]:
+        if not row[1]:
+            break
+        jobs.append(row)
+    if not jobs:
+        return text, 0, 0
+    depth = min(n for _, n, _ in jobs)
+    boundaries = [i for i, (_, n, _) in enumerate(jobs) if n == depth] + [len(jobs)]
+    changed = skipped = 0
+    for start, end in zip(boundaries, boundaries[1:]):
+        body = jobs[start+1:end]
+        if not body or not re.fullmatch(r"[A-Za-z_][\w-]*:\s*(?:#.*)?", jobs[start][2]):
+            skipped += 1
+            continue
+        indent = min(n for _, n, _ in body)
+        fields = {}
+        for pos, (i, n, s) in enumerate(body):
+            if n != indent:
+                continue
+            key = re.match(r"^([\w-]+)\s*:", s)
+            if not key or key[1] in fields:
+                break
+            fields[key[1]] = (i, pos)
+        else:
+            if "runs-on" in fields and not {"strategy", "uses"}.intersection(fields):
+                i, pos = fields["runs-on"]
+                hit = re.fullmatch(r"""( +runs-on\s*:\s*)(['"]?)([\w.-]+)\2([ \t]*(?:#.*)?(?:\r?\n)?)""", lines[i])
+                if hit and (pos+1 == len(body) or body[pos+1][1] == indent):
+                    system = next((os for os in selected if hit[3] in labels[os][1]), None)
+                    if system and (system == "linux" or not {"container", "services"}.intersection(fields)):
+                        expr = "${{ vars.USE_GITHUB_RUNNER == 'true' && '" + hit[3] + "' || '" + labels[system][0] + "' }}"
+                        lines[i] = hit[1] + expr + hit[4]
+                        changed += 1
+                        continue
+        skipped += 1
+    return "".join(lines), changed, skipped
+
+total = 0
+for raw in git("ls-files", "-z", "--", ".github/workflows/").split(b"\0"):
+    if not raw:
+        continue
+    p = Path(os.fsdecode(raw))
+    if p.parent != Path(".github/workflows") or p.suffix not in (".yml", ".yaml"):
+        continue
+    if p.is_symlink() or not p.is_file() or any(d.is_symlink() for d in p.parents):
+        continue
+    if git("status", "--porcelain", "--", str(p)) or git("ls-files", "-v", "--", str(p))[:2] != b"H ":
+        print("Preservado (alterações locais):", p)
+        continue
+    before = p.read_bytes()
+    if before != git("show", "HEAD:" + str(p)):
+        print("Preservado (diferença no conteúdo local):", p)
+        continue
+    updated, count, skipped = adjust(before.decode("utf-8"))
+    if skipped:
+        print(f"{p}: {skipped} seleção(ões) de runner mantida(s). Confira matrizes e outros sistemas.")
+    if count:
+        with tempfile.NamedTemporaryFile(dir=p.parent, delete=False) as fp:
+            temp = Path(fp.name)
+            fp.write(updated.encode("utf-8"))
+        try:
+            temp.chmod(p.stat().st_mode & 0o777)
+            if p.read_bytes() != before:
+                raise SystemExit(f"Arquivo modificado durante a operação: {p}")
+            os.replace(temp, p)
+        finally:
+            if temp.exists():
+                temp.unlink()
+        print(f"{p}: {count} job(s) ajustado(s)")
+        total += count
+if total:
+    print("Confira git diff -- .github/workflows, faça commit e push para ativar.")
+    print("Para usar o GitHub novamente, defina USE_GITHUB_RUNNER=true nas variáveis do repositório.")
+else:
+    print("Nenhum job compatível para ajustar. Os arquivos foram preservados.")
+PY
+}
+main "$@"

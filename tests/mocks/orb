@@ -1,0 +1,19 @@
+#!/bin/bash
+echo "$*" >> "$MOCK/calls"
+case "$*" in
+ 'list -f json')
+   [ ! -e "$MOCK/error" ] || exit 1
+   printf '[{"name":"%s","state":"%s","config":{"isolated":true},"image":{"distro":"ubuntu","version":"noble"}}]\n' "${VM:-gha-repo-22}" "$(cat "$MOCK/power")";;
+ 'stop '*) echo stopped > "$MOCK/power";;
+ 'start '*) echo running > "$MOCK/power";;
+ *'cat /etc/orb-actions-owner') echo "${OWNER:-repo-22}";;
+ *'dpkg --print-architecture') echo arm64;;
+ *'bash -s -- gha22'*) cat >/dev/null; echo registered;;
+ *'bash -s'*) cat >/dev/null;;
+ *'jq '*) echo 7;;
+ *'cat '*.service|*'list-unit-files'*) echo actions.runner.b.service;;
+ *'systemctl show '*User*) echo gha22;;
+ *'systemctl show '*Directory*) echo /home/gha22/actions-runner;;
+ *'systemctl is-active'*) echo active;;
+ *'exec ./config.sh'*) read -r secret; [ "$secret" = fake-secret ] || exit 1; rm "$MOCK/removed";;
+esac

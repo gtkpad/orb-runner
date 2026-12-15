@@ -1,6 +1,6 @@
 #!/bin/bash
 # Instala somente a CLI. Uso local: bash install.sh
-# Pelo GitHub: curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/main/install.sh" | bash
+# Pelo GitHub: curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/main/install.sh" | bash
 set -euo pipefail
 
 fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
@@ -11,10 +11,10 @@ install_cli() {
   case "${1:-}" in
     -h|--help)
       printf '%s\n' 'Uso: bash install.sh [DONO/REPOSITORIO [REF]]' \
-        'Sem argumentos, instala o orb-runner.sh que está ao lado deste arquivo.' \
-        'Via curl, sem argumentos, instala de gtkpad/orb-runner (referência: main).' \
+        'Sem argumentos, instala o runnerbay.sh que está ao lado deste arquivo.' \
+        'Via curl, sem argumentos, instala de gtkpad/runnerbay (referência: main).' \
         'Com um repositório público, baixa o arquivo da referência informada (padrão: main).' \
-        'Destino: ~/.local/bin/orb-runner. Execute sem sudo.'
+        'Destino: ~/.local/bin/runnerbay. Execute sem sudo.'
       return 0 ;;
   esac
   [ "$#" -le 2 ] || fail 'Use bash install.sh [DONO/REPOSITORIO [REF]].'
@@ -25,10 +25,10 @@ install_cli() {
   if [ -z "$repo" ]; then
     if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
       source_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-      source_file=$source_dir/orb-runner.sh
-      [ -f "$source_file" ] || fail 'Mantenha install.sh e orb-runner.sh na mesma pasta ou informe DONO/REPOSITORIO.'
+      source_file=$source_dir/runnerbay.sh
+      [ -f "$source_file" ] || fail 'Mantenha install.sh e runnerbay.sh na mesma pasta ou informe DONO/REPOSITORIO.'
     else
-      repo=gtkpad/orb-runner
+      repo=gtkpad/runnerbay
     fi
   fi
   if [ -n "$repo" ]; then
@@ -40,28 +40,31 @@ install_cli() {
   fi
 
   bin=$HOME/.local/bin
-  dest=$bin/orb-runner
+  dest=$bin/runnerbay
   mkdir -p "$bin"
-  if [ -L "$dest" ] || { [ -e "$dest" ] && { [ ! -f "$dest" ] || ! grep -Fq '# GitHub Actions no OrbStack.' "$dest"; }; }; then
-    fail "Já existe outro arquivo ou link em $dest. Confira o destino antes de instalar."
-  fi
+  local alias_path=$bin/orb-runner target
+  for target in "$dest" "$alias_path"; do
+    if [ -L "$target" ]; then
+      [ "$target" = "$alias_path" ] && [ "$(readlink "$target")" = runnerbay ] || fail "Link inesperado: $target"
+    elif [ -e "$target" ]; then
+      [ -f "$target" ] && grep -Eq '^# (GitHub Actions no OrbStack|RunnerBay CLI)\.' "$target" || fail "Destino ocupado: $target"
+    fi
+  done
 
-  temp=$(mktemp "$bin/.orb-runner.XXXXXXXX")
+  temp=$(mktemp "$bin/.runnerbay.XXXXXXXX")
   # temp permanece disponível para a limpeza se o download falhar.
   trap 'rm -f "$temp"' EXIT
   if [ -n "$repo" ]; then
     printf 'Baixando %s (%s)...\n' "$repo" "$ref"
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-      "https://raw.githubusercontent.com/$repo/$ref/orb-runner.sh" -o "$temp" ||
-      fail 'Falha no download. Confira o repositório público, a referência e o nome orb-runner.sh.'
+      "https://raw.githubusercontent.com/$repo/$ref/runnerbay.sh" -o "$temp" ||
+      fail 'Falha no download. Confira o repositório público, a referência e o nome runnerbay.sh.'
   else
     cat "$source_file" > "$temp"
   fi
-  if ! grep -Fq '# GitHub Actions no OrbStack.' "$temp" ||
-     ! grep -Fq 'install_runner()' "$temp" ||
-     ! grep -Fq 'setup_repo "' "$temp" ||
-     ! /bin/bash -n "$temp"; then
-    fail 'O conteúdo recebido não corresponde ao orb-runner.sh esperado.'
+  local digest=77e5dd35c2d573ab5c779bd907f7c9dd8b25095b4750f0e68628a4f93aaca7cd
+  if [ "$(shasum -a 256 < "$temp" | cut -d' ' -f1)" != "$digest" ] || ! /bin/bash -n "$temp"; then
+    fail 'SHA-256 ou sintaxe inválida. Use install.sh e runnerbay.sh da mesma revisão.'
   fi
   chmod 0755 "$temp"
 
@@ -90,6 +93,10 @@ install_cli() {
   esac
 
   mv -f "$temp" "$dest"
+  if [ ! -L "$alias_path" ]; then
+    ln -s runnerbay "$temp"
+    mv -f "$temp" "$alias_path"
+  fi
   trap - EXIT
   printf 'Comando instalado em %s\n' "$dest"
   if [ "$update_path" = yes ]; then
@@ -112,7 +119,7 @@ PROFILE
       fi
       printf '%s\n' "Para usar agora no zsh ou Bash, execute: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
   esac
-  printf '%s\n' 'Teste com orb-runner --help. Nenhuma máquina ou runner foi criado.'
+  printf '%s\n' 'Teste com runnerbay --help. Nenhuma máquina ou runner foi criado.'
 }
 
 install_cli "$@"

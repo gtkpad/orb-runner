@@ -1,0 +1,106 @@
+authenticate() {
+  if ! command -v gh >/dev/null 2>&1; then
+    need_brew
+    log 'Instalando GitHub CLI pelo Homebrew'
+    brew install gh
+  fi
+  if ! gh api user --silent 2>/dev/null; then
+    [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || fail 'O token definido no ambiente não autenticou no GitHub. Confira GH_TOKEN ou GITHUB_TOKEN.'
+    log 'Autorize o GitHub CLI no navegador do Mac'
+    gh auth login --hostname github.com --web --git-protocol https --skip-ssh-key
+  fi
+  account=$(gh api user --jq '.login')
+  log "Conta ativa no GitHub: $account"
+}
+select_targets() {
+  if [ "$all" = 1 ]; then
+    rows=$(gh api --paginate 'user/repos?affiliation=owner&visibility=private&per_page=100' \
+      --jq '.[] | select(.owner.type == "User" and .archived == false and .disabled == false and .private == true) | .full_name')
+    while IFS= read -r item; do
+      [ -n "$item" ] || continue
+      targets[count]=$item; count=$((count+1))
+    done <<<"$rows"
+    [ "$count" -gt 0 ] || fail 'Nenhum repositório pessoal privado e ativo disponível.'
+  elif [ "$count" -eq 0 ]; then
+    origin=$(git remote get-url origin 2>/dev/null || true)
+    if [ -z "$origin" ]; then
+      [ "$patch" = 0 ] || fail 'Execute --ajustar na pasta do projeto com um origin do GitHub.'
+      printf 'Repositório privado (dono/nome): ' >&2
+      IFS= read -r origin || fail 'Informe dono/nome na linha de comando.'
+    fi
+    targets[0]=$origin; count=1
+  fi
+}
+metadata() {
+  repo=${1%/}
+  case "$repo" in
+    https://github.com/*) repo=${repo#https://github.com/}; repo=${repo%.git} ;;
+    git@github.com:*) repo=${repo#git@github.com:}; repo=${repo%.git} ;;
+    ssh://git@github.com/*) repo=${repo#ssh://git@github.com/}; repo=${repo%.git} ;;
+  esac
+  [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] && [ "${repo#*/}" != '..' ] && [ "${repo#*/}" != '.' ] ||
+    fail 'Use dono/repositório ou uma URL do github.com.'
+  meta=$(gh api "repos/$repo" --jq '[.full_name,.owner.id,.id,.private,.archived,.disabled] | @tsv') ||
+    fail "Sem acesso a $repo. Verifique a conta do gh e a permissão repo."
+  IFS=$'\t' read -r repo owner_id repo_id private archived disabled <<<"$meta"
+  [[ "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ ]] || fail 'GitHub não retornou os identificadores.'
+  [ "$private" = true ] && [ "$archived" = false ] && [ "$disabled" = false ] ||
+    fail "$repo não é um repositório privado ativo. Nenhum runner foi instalado para ele."
+  if [ "$all" = 1 ] && [ "${repo%%/*}" != "$account" ]; then
+    fail 'O proprietário mudou desde a listagem. Execute novamente.'
+  fi
+}
+
+token() {
+  local value
+  value=$(gh api --method POST "repos/$repo/actions/runners/registration-token" --jq '.token')
+  [[ "$value" =~ ^[a-zA-Z0-9_.-]+$ && "$value" != null ]] || fail 'Token temporário inválido.'
+  printf '%s\n' "$value"
+}
+
+release_for() {
+  local release
+  release=$(gh api repos/actions/runner/releases/latest --jq \
+    ". as \$r | .assets[] | select(.name == (\"actions-runner-$1-$2-\" + (\$r.tag_name | ltrimstr(\"v\")) + \".$3\")) | [\$r.tag_name,.digest] | @tsv")
+  IFS=$'\t' read -r version sha <<<"$release"
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^sha256:[a-f0-9]{64}$ ]] || fail 'Versão ou SHA-256 inválido.'
+}
+
+lookup() {
+  local rows
+  rows=$(gh api --paginate "repos/$repo/actions/runners?per_page=100" --jq '.runners[] | [.id,.name,.status,.busy,([.labels[].name]|join(","))] | @tsv') || fail "Falha ao consultar runners de $repo."
+  remote=; online=ausente; busy=desconhecido
+  local rid name status active labels
+  while IFS=$'\t' read -r rid name status active labels; do
+    [ -n "$rid" ] || continue
+    [[ "$rid" =~ ^[0-9]+$ && -n "$name" && "$active" =~ ^(true|false)$ && "$status" =~ ^(online|offline)$ ]] || fail 'Resposta de runners inválida.'
+    if [ "$name" != "$runner_name" ]; then
+      [ "$rid" != "$saved" ] || fail "ID $rid com outro nome."
+      continue
+    fi
+    [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    remote=$rid; online=$status; busy=$active
+  done <<<"$rows"
+}
+
+reconcile() {
+  [[ "$runner_id" =~ ^[0-9]+$ && ( -z "$saved" || "$saved" = "$runner_id" ) && ( -z "$remote" || "$remote" = "$runner_id" ) ]] || fail "Identidade divergente: $repo"
+}
+
+confirm_remote() {
+  lookup
+  [ "$remote" = "$runner_id" ] && [[ "$runner_id" =~ ^[0-9]+$ ]] || fail "Registro órfão ou divergente: $repo"
+}
+
+wait_online() {
+  local attempt
+  for ((attempt=0; attempt<30; attempt++)); do
+    confirm_remote
+    if [ "$online" = online ]; then
+      printf '✓ %s online em %s (%s)\n' "$repo" "$machine" "$runner_id"
+      return
+    fi
+    sleep 3
+  done
+  fail "GitHub não confirmou $runner_name online."
+}

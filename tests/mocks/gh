@@ -1,0 +1,15 @@
+#!/bin/bash
+echo "$*" >> "$MOCK/calls"
+if [ "$2" = --paginate ]; then shift; fi
+case "$2" in
+ user) echo a;;
+ repos/a/public) printf 'a/public\t1\t23\tfalse\tfalse\tfalse\n';;
+ repos/a/b) printf 'a/b\t1\t22\ttrue\tfalse\tfalse\n';;
+ repos/a/b/actions/runners\?*)
+   [ ! -e "$MOCK/api-error" ] || exit 1
+   if [ ! -e "$MOCK/removed" ]; then
+     printf '%s\t%s\tonline\t%s\t%s\n' "${RID:-7}" "${NAME:-orb-22}" "${BUSY:-false}" "${LABEL:-orbstack}"
+   fi ;;
+ --method) echo fake-secret;;
+ *) exit 1;;
+esac

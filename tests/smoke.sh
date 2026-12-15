@@ -1,0 +1,64 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export ZDOTDIR=$tmp HOME=$tmp SHELL=/bin/zsh PATH="$PWD/tests/mocks:$PATH" MOCK=$tmp
+unset GH_TOKEN GITHUB_TOKEN
+echo running > "$tmp/power"
+echo stopped > "$tmp/mac"
+echo stopped > "$tmp/win"
+mkdir "$tmp/build"
+cp -R build.sh src install.sh "$tmp/build/"
+bash "$tmp/build/build.sh"
+cmp runnerbay.sh "$tmp/build/runnerbay.sh"
+cmp install.sh "$tmp/build/install.sh"
+bash install.sh
+bash install.sh
+[ "$(grep -c '>>> orb-runner PATH' "$HOME/.zshrc")" = 1 ]
+cli=$HOME/.local/bin/orb-runner
+"$cli" --help | grep -q -- --todos
+reject() { if "$@" >"$tmp/out" 2>&1; then echo "unexpected success $*"; exit 1; fi; }
+reject "$cli" --todos a/b
+reject "$cli" --ajustar a/b
+reject "$cli" --unknown
+reject "$cli" a/public
+"$cli" git@github.com:a/b.git | grep '1 de 1'
+grep -q 'gha-repo-22' "$tmp/calls"
+grep -q '/home/gha22/actions-runner' "$tmp/calls"
+cmp "$cli" runnerbay.sh
+echo '# corrupt' >> "$tmp/build/runnerbay.sh"
+reject bash "$tmp/build/install.sh"
+cmp "$cli" runnerbay.sh
+cli=$HOME/.local/bin/runnerbay
+"$cli" register a/b | grep '1 de 1'
+reject "$cli" --compartilhar a/b
+reject "$cli" register a/b a/public
+grep '1 de 2' "$tmp/out"
+RID=9 reject "$cli" a/b
+OWNER=wrong reject "$cli" a/b
+touch "$tmp/error"
+reject "$cli" a/b
+rm "$tmp/error"
+if grep -q '^create ' "$tmp/calls"; then exit 1; fi
+touch "$tmp/removed"
+"$cli" a/b
+if grep -r 'fake-secret' "$tmp/calls" "$tmp/.config"; then exit 1; fi
+BUSY=true reject "$cli" stop linux
+touch "$tmp/api-error"
+reject "$cli" stop linux
+rm "$tmp/api-error"
+[ "$(cat "$tmp/power")" = running ]
+"$cli" stop linux a/b
+"$cli" status | grep 'máquina=stopped'
+[ "$(cat "$tmp/power")" = stopped ]
+"$cli" register a/b
+"$cli" restart linux
+"$cli" logs linux
+unset NAME LABEL
+export VM=gha-user-1 OWNER=owner-1
+mv "$tmp/.config/runnerbay" "$tmp/previous"
+"$cli" --compartilhar a/b
+"$cli" stop linux | grep 'afeta a/b'
+echo 'smoke OK'
+bash tests/workflows.sh

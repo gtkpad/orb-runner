@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "disk 0 0 ${SPACE:-200000000} 0 /"
