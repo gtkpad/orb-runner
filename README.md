@@ -1,10 +1,10 @@
 # RunnerBay
 
-Execute jobs do GitHub Actions no Mac usando máquinas Ubuntu do OrbStack. A instalação e o gerenciamento inicial acontecem pelo Terminal do macOS, sem abrir uma sessão no Linux.
+Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows.
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado** — Linux ARM64 validado com job real e reinício. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado** — Ubuntu ARM64 no modo tradicional foi validado com job real e reinício. Os modos container e nativo estão em validação. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
@@ -34,6 +34,33 @@ runnerbay --help
 
 Atualize scripts que chamavam `orb-runner` para usar `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
 
+## Escolha do ambiente
+
+| Job | Opções de registro | Etiqueta em `runs-on` |
+| --- | --- | --- |
+| Linux com Docker, Compose ou serviços | `--os linux --mode vm` | `orbstack` |
+| Linux simples em [container](docs/container.md) | `--os linux --mode container` | `runnerbay-linux-container-arm64` |
+| macOS [na máquina física](docs/macos.md#macos-nativo) | `--os macos --mode native` | `runnerbay-macos-native-arm64` |
+| macOS com Tart | `--os macos --mode vm` | `runnerbay-macos-arm64` |
+| Windows com UTM | `--os windows --mode vm` | `runnerbay-windows-arm64` |
+
+O registro usa `vm` por padrão. Para escolher outro modo em um Mac Apple Silicon, execute uma das sequências abaixo.
+
+```bash
+# Linux simples
+runnerbay doctor --os linux --mode container
+runnerbay register dono/projeto --os linux --mode container
+
+# macOS físico, após criar a conta padrão indicada no guia
+runnerbay doctor --os macos --mode native
+runnerbay install dono/projeto --os macos --mode native
+runnerbay register dono/projeto --os macos --mode native
+```
+
+**Use apenas código confiável.** Os dois ambientes persistem entre jobs. O modo nativo executa código no Mac com uma conta dedicada. O container compartilha a VM Linux do OrbStack. Use a etiqueta exata da tabela sem acrescentar `self-hosted` aos novos modos.
+
+Um projeto pode ter vários modos. `runnerbay status` mostra todos. Se a seleção incluir modos diferentes, informe `--mode` em `start`, `stop`, `restart` e `logs`. Por exemplo, `runnerbay stop linux dono/projeto --mode container` preserva o Ubuntu do projeto.
+
 ## Interface unificada
 
 ```bash
@@ -54,7 +81,7 @@ runnerbay logs linux dono/projeto
 
 `status` e `logs` não instalam dependências nem ligam VMs. Para incluir uma instalação Linux anterior no inventário, repita o comando de registro no modo original. Nenhuma migração automática acontece.
 
-## Primeira execução
+## Primeira execução no Ubuntu tradicional
 
 Use o OrbStack atualizado e o [GitHub CLI](https://cli.github.com/). Se algum dos dois estiver ausente, a CLI tenta instalá-lo com [Homebrew](https://brew.sh/). Na primeira execução, o macOS pode solicitar a abertura inicial do OrbStack e o GitHub pode pedir autorização pelo navegador.
 
@@ -74,7 +101,7 @@ runnerbay SEU_USUARIO/minha-api
 
 A ferramenta cria uma máquina isolada do OrbStack com Ubuntu 24.04, instala o Docker e as ferramentas básicas, testa um container e baixa o runner oficial para a arquitetura Linux detectada. Ela verifica o SHA-256, solicita um token de registro temporário via `gh`, inicia o serviço com systemd e consulta o GitHub até confirmar o estado `online`.
 
-## Vários repositórios
+## Vários repositórios no Ubuntu tradicional
 
 | Comando | Resultado |
 | --- | --- |
@@ -84,7 +111,7 @@ A ferramenta cria uma máquina isolada do OrbStack com Ubuntu 24.04, instala o D
 | `runnerbay --compartilhar --ajustar` | Configura o projeto da pasta atual na máquina compartilhada e ajusta os workflows compatíveis |
 | `runnerbay --help` | Exibe todas as opções |
 
-Execute novamente o mesmo comando para incluir novos projetos. Mantenha a escolha de `--compartilhar` ao repetir a instalação. Alternar o modo não migra registros existentes e é bloqueado se houver conflito. O modo `--todos` não inclui projetos de organizações nem acompanha automaticamente repositórios futuros.
+Execute novamente o mesmo comando para incluir novos projetos. Mantenha a escolha de `--compartilhar` ao repetir a instalação. Alternar o compartilhamento é bloqueado em caso de conflito. O modo `--todos` não inclui projetos de organizações nem acompanha automaticamente repositórios futuros.
 
 ### Dependências e isolamento
 
@@ -132,7 +159,9 @@ gh variable set USE_GITHUB_RUNNER --body true
 gh variable set USE_GITHUB_RUNNER --body false
 ```
 
-Para os outros sistemas, use `runnerbay register --os macos --ajustar` ou `runnerbay register --os windows --ajustar` no clone. As etiquetas são `runnerbay-macos-arm64` e `runnerbay-windows-arm64`. Revise dependências e binários x64 antes da troca para ARM64. O ajuste aceita macos-latest, macos-14, macos-15, windows-latest, windows-2022 e windows-2025. Jobs com `container` ou `services` só são ajustados no Linux. Seleções com estratégia, chamadas reutilizáveis e expressões ficam para revisão.
+Para os outros sistemas, use `runnerbay register --os macos --ajustar` ou `runnerbay register --os windows --ajustar` no clone. As etiquetas são `runnerbay-macos-arm64` e `runnerbay-windows-arm64`. Revise dependências e binários x64 antes da troca para ARM64. O ajuste aceita macos-latest, macos-14, macos-15, windows-latest, windows-2022 e windows-2025. Jobs com `container` ou `services` só são ajustados no Linux tradicional. Seleções com estratégia, chamadas reutilizáveis e expressões ficam para revisão.
+
+Para os novos modos, use `runnerbay register --os linux --mode container --ajustar` ou `runnerbay register --os macos --mode native --ajustar`. Esses comandos também preservam jobs com referências explícitas a Docker ou Podman. Revise scripts, actions externas e a origem do código antes de publicar o diff. A análise textual não inspeciona dependências indiretas. Jobs já ajustados mantêm a expressão existente.
 
 ## Operação e diagnóstico
 

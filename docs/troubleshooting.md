@@ -6,3 +6,19 @@
 4. Se o inventário estiver vazio, repita o registro original com o mesmo modo. Em conflito, compare o ID no GitHub, a VM e a entrada JSON. Não apague o inventário para forçar substituição. Para unidade desconhecida numa máquina compartilhada, registre novamente cada projeto legítimo antes de parar.
 5. Para falha do Docker, confira a rede, o Docker Hub e a versão do OrbStack. Para Tart ou UTM, confirme espaço livre, versão, agente e ausência de outra VM RunnerBay não Linux ativa. Consulte os guias específicos.
 6. Se a instalação falhar por SHA-256, baixe os dois arquivos da mesma revisão confiável. Depois de mudanças nas fontes, execute `bash build.sh` e `bash tests/smoke.sh`.
+
+## Mais de um modo
+
+- **Seleção ambígua** — Consulte `runnerbay status` e repita a operação com `--mode vm`, `--mode container` ou `--mode native`. O filtro de sistema vem imediatamente após o comando.
+- **Container desconhecido** — Compare `docker --context orbstack ps -a --no-trunc` com o campo `instance` de `~/.config/runnerbay/linux-container-ID.json`. Confirme a origem da imagem, a conta, o registro remoto e as montagens antes de intervir. O nome sozinho não comprova propriedade.
+- **Conta ou serviço divergente** — Confira `id rbID`, `launchctl print system/org.runnerbay.ID` e os caminhos do [guia nativo](macos.md#macos-nativo), substituindo ID pelo número do repositório. Não execute a CLI com sudo. Se a instalação foi interrompida, preserve os arquivos para revisão administrativa.
+- **Job em fila** — Confira a etiqueta exata em Settings → Actions → Runners. Os novos modos não recebem etiquetas automáticas. Com o serviço parado ou offline, use o modo correto em `start`. Para jobs ajustados, `USE_GITHUB_RUNNER=true` permite retornar ao GitHub em novas execuções.
+- **Diagnóstico dos modos novos** — `doctor --os linux --mode container` valida o Docker local do OrbStack e a capacidade. `doctor --os macos --mode native` verifica ferramentas e capacidade. O código de saída zero indica sucesso dessas verificações. A conta dedicada é conferida durante a instalação e operação.
+
+## Validação antes de adotar
+
+Execute `bash build.sh`, `bash tests/smoke.sh`, `bash tests/workflows.sh`, `bash tests/modes.sh` e `bash tests/native.sh`. As suítes usam ambientes temporários e simulações. A suíte nativa valida também o plist, a sintaxe das regras do sudo e a limpeza do checkout.
+
+Em um projeto privado de teste, registre os modos escolhidos e dispare um job manual por etiqueta. Confira o usuário, a arquitetura e a ausência de acesso a um arquivo de teste privado do operador. No container confirme a ausência de `/var/run/docker.sock`. Teste a recusa de parada com job ocupado, o mesmo ID após novo registro, parada manual, reinício do Mac e convivência com as VMs. Suspenda novos disparos antes de qualquer parada planejada.
+
+Para comparar desempenho, mantenha o mesmo commit, dependências e carga. Registre modelo do Mac, versão do sistema, tempo até ficar online, duração do job, CPU, RAM em repouso e sob carga, espaço em disco e concorrência. Separe execuções com cache frio e quente. Meça também o consumo total do Mac para incluir os recursos compartilhados do OrbStack.
