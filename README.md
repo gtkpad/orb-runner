@@ -1,4 +1,14 @@
+<p align="center">
+  <img src="brand/banner.svg" alt="runnerbay. Runners privados do GitHub Actions no seu Mac" width="1280">
+</p>
+
 # RunnerBay
+
+<p>
+  <img src="brand/badges/macos.svg" alt="macOS: Intel e Apple Silicon">
+  <img src="brand/badges/bash.svg" alt="Bash: 3.2+">
+  <img src="brand/badges/github-actions.svg" alt="GitHub Actions: repositórios privados">
+</p>
 
 Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas Ubuntu do OrbStack, containers Linux, o próprio macOS ou VMs macOS e Windows.
 
