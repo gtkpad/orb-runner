@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 474 96" role="img" aria-labelledby="t">
+  <title id="t">runnerbay</title>
+  <style>svg{color:#12282C}@media (prefers-color-scheme:dark){svg{color:#FFFFFF}}</style>
+  <g transform="translate(0 16)">
+    <path fill="currentColor" d="M8 56V32A24 24 0 0 1 32 8H56V24H32A8 8 0 0 0 24 32V56Z"/>
+    <path fill="currentColor" d="M44 32H56V56H44A12 12 0 0 1 44 32Z"/>
+  </g>
+  <g fill="none" stroke="currentColor" stroke-width="10" transform="translate(80 28)">
+    <path d="M5 44V19A14 14 0 0 1 19 5H27" transform="translate(0 0)"/>
+    <path d="M5 0V25A14 14 0 0 0 33 25V0" transform="translate(33 0)"/>
+    <path d="M5 44V19A14 14 0 0 1 33 19V44" transform="translate(80 0)"/>
+    <path d="M5 44V19A14 14 0 0 1 33 19V44" transform="translate(127 0)"/>
+    <path d="M5 22H33V19A14 14 0 0 0 5 19V25A14 14 0 0 0 19 39H31" transform="translate(174 0)"/>
+    <path d="M5 44V19A14 14 0 0 1 19 5H27" transform="translate(221 0)"/>
+    <path d="M5 -20V25A14 14 0 0 0 33 25V19A14 14 0 0 0 5 19" transform="translate(254 0)"/>
+    <path d="M33 44V19A14 14 0 0 0 5 19V25A14 14 0 0 0 33 25" transform="translate(301 0)"/>
+    <path d="M5 0V25A14 14 0 0 0 33 25M33 0V45A14 14 0 0 1 19 59H8" transform="translate(348 0)"/>
+  </g>
+</svg>
