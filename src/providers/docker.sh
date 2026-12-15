@@ -45,11 +45,23 @@ docker_prepare() {
   if [ "$power" = absent ]; then
     instance=$(engine create --name "$machine" --label "runnerbay.repo=$owner_id/$repo_id" \
       --user 1001:1001 --cap-drop ALL --security-opt no-new-privileges --network bridge --ipc private \
+      --env ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/runner/clean.sh \
       --cpus 2 --memory 4g --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
       "$docker_image" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
     [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
     docker_verify
     engine start "$instance" >/dev/null
+    engine exec -i "$instance" /bin/bash -ec 'umask 077; cat > clean.sh; chmod 700 clean.sh' <<'CLEAN'
+#!/bin/bash
+set -eu
+[[ "$GITHUB_REPOSITORY" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ ]] || exit 1
+name=${GITHUB_REPOSITORY#*/}
+[ "$name" != . ] && [ "$name" != .. ] || exit 1
+work=/home/runner/_work/$name/$name
+cd -P "$work"
+[ "$PWD" = "$work" ] || exit 1
+/usr/bin/find . -xdev -mindepth 1 -delete
+CLEAN
   elif [ "$power" = stopped ]; then
     docker_start
   fi
@@ -89,7 +101,7 @@ docker_service() {
   if engine exec "$instance" /bin/bash -c '
     test -f .runnerbay-ready || exit 1
     for proc in /proc/[0-9]*/exe; do
-      if [ "$(readlink "$proc")" = /home/runner/bin/Runner.Listener ]; then exit 0; fi
+      if [ "$proc" -ef /home/runner/bin/Runner.Listener ]; then exit 0; fi
     done
     exit 1'; then service=active; fi
 }
