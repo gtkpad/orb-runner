@@ -8,6 +8,8 @@ unset GH_TOKEN GITHUB_TOKEN
 cli=$PWD/runnerbay.sh
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "Sucesso inesperado: $*"; exit 1; fi; }
 export LABEL=runnerbay-linux-container-arm64 NAME=runnerbay-linux-container-22
+reject "$cli" register --ajustar --os linux,linux --mode container
+reject "$cli" register --ajustar --os macos,macos --mode native
 reject "$cli" install --os windows --mode container
 reject "$cli" register a/b --mode container --compartilhar
 [ ! -e "$tmp/calls" ]

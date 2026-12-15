@@ -93,7 +93,12 @@ main() {
       operate; return ;;
   esac
   [[ "$systems" =~ ^(linux|windows|macos)(,(linux|windows|macos))*$ ]] || fail 'Sistema inválido.'
-  for os in ${systems//,/ }; do resolve_provider; done
+  local selected_systems=,
+  for os in ${systems//,/ }; do
+    [[ "$selected_systems" != *",$os,"* ]] || fail "Sistema repetido: $os"
+    selected_systems=$selected_systems$os,
+    resolve_provider
+  done
   if [ "$action" = doctor ]; then
     [ $((all+count+patch+shared)) = 0 ] || fail 'Use doctor [--os SISTEMA] [--mode MODO].'
     doctor; return
