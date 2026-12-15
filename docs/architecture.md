@@ -8,6 +8,14 @@
 - `runners.sh` coordena capacidade, registro, consulta e operações por máquina. `src/providers` encapsula OrbStack, Docker, launchd, Tart e UTM. Uma falha por projeto ou plataforma produz saída não zero e preserva sucessos anteriores.
 - `workflows.py` só roda com `--ajustar` após sucesso de todos os registros. Usa um subconjunto conservador de YAML, exige arquivo limpo igual ao HEAD, evita links e preserva comentários e quebras. Revise o diff.
 
+## Skill para agentes
+
+`src/skill.sh` trata `skill` antes de autenticar, bloquear o inventário ou selecionar provedores. O build incorpora `src/guide.md` e `src/SKILL.md` em heredocs literais. O primeiro sai em `runnerbay skill`. O segundo orienta o agente a consultar a CLI disponível e interromper a tarefa se ela faltar. A cópia instalada inclui um comentário final com o SHA-256 do conteúdo original.
+
+O escopo global usa `HOME`. O local usa `git rev-parse --show-toplevel`. A CLI confere todos os destinos selecionados antes de escrever. Compara cada arquivo com a versão embarcada e, se diferir, verifica o marcador e o hash para distinguir uma versão anterior intacta de um conflito. O hash detecta edições acidentais e não autentica a origem. Links simbólicos e conflitos impedem a operação.
+
+A instalação grava um temporário no mesmo diretório e revalida o destino antes da troca por rename. A remoção alcança apenas o arquivo gerenciado e a pasta `runnerbay` se ficar vazia. A atomicidade é por arquivo. Se houver interrupção entre destinos, consulte `runnerbay skill --status` e repita a operação no mesmo escopo.
+
 ## Seleção e identidade
 
 A CLI valida o par sistema/modo e rejeita sistemas repetidos antes de autenticar. A resolução usa uma lista fechada de provedores. O ciclo comum consulta identidade e ocupação no GitHub antes de parar, verifica o serviço e aguarda confirmação online após registro ou inicialização.

@@ -34,6 +34,30 @@ runnerbay --help
 
 Atualize scripts que chamavam `orb-runner` para usar `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
 
+## Agentes de IA
+
+Confirme que `runnerbay --help` lista `skill` antes de usar o subcomando. Versões anteriores podem tentar iniciar um registro. Use `runnerbay skill` para ler o [guia operacional](src/guide.md) offline. A instalação opcional da [skill](src/SKILL.md) permite que o agente descubra quando consultar esse guia. Instale a CLI no ambiente em que o agente executa comandos e escolha **um** escopo.
+
+| Comando | Efeito |
+| --- | --- |
+| `runnerbay skill --install --global` | Instala ou atualiza para seu usuário |
+| `runnerbay skill --install --local` | Instala ou atualiza na raiz do repositório Git, mesmo a partir de uma subpasta |
+| `runnerbay skill --status` | Mostra os caminhos e o estado das cópias globais e locais |
+| `runnerbay skill --uninstall --global` | Remove as cópias gerenciadas do usuário |
+| `runnerbay skill --uninstall --local` | Remove as cópias gerenciadas no repositório atual |
+| `runnerbay skill --help` | Exibe a sintaxe e os destinos |
+
+Por padrão, `--target all` usa os dois destinos abaixo. Para instalar apenas para Claude Code, por exemplo, execute `runnerbay skill --install --global --target claude`. O mesmo filtro funciona na consulta e na remoção.
+
+| Destino | Caminho relativo à pasta pessoal ou à raiz Git | Compatibilidade documentada |
+| --- | --- | --- |
+| `agents` | `.agents/skills/runnerbay/SKILL.md` | [Codex](https://learn.chatgpt.com/docs/build-skills), [GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/customizations/agent-skills), [OpenCode](https://opencode.ai/docs/skills/), [Kimi Code](https://moonshotai.github.io/kimi-code/en/customization/skills), [Antigravity](https://antigravity.google/docs/skills/), [Gemini CLI](https://geminicli.com/docs/cli/skills/) e [Cursor](https://cursor.com/docs/context/skills) |
+| `claude` | `.claude/skills/runnerbay/SKILL.md` | [Claude Code](https://code.claude.com/docs/en/skills) e [OpenCode](https://opencode.ai/docs/skills/) |
+
+Cada cópia é independente. Os arquivos locais podem ser versionados. Revise `git status` antes de incluí-los no projeto. O comando preserva arquivos editados e não altera `AGENTS.md`, `CLAUDE.md`, `.gitignore` ou configurações dos agentes. A instalação da CLI não instala nem atualiza a skill automaticamente.
+
+Abra uma nova sessão e procure `runnerbay` na lista de skills. A descoberta depende da versão e da confiança no projeto. Veja a [validação por ferramenta](docs/troubleshooting.md#skill-para-agentes).
+
 ## Escolha do ambiente
 
 | Job | Opções de registro | Etiqueta em `runs-on` |

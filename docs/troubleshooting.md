@@ -7,6 +7,26 @@
 5. Para falha do Docker, confira a rede, o Docker Hub e a versão do OrbStack. Para Tart ou UTM, confirme espaço livre, versão, agente e ausência de outra VM RunnerBay não Linux ativa. Consulte os guias específicos.
 6. Se a instalação falhar por SHA-256, baixe os dois arquivos da mesma revisão confiável. Depois de mudanças nas fontes, execute `bash build.sh` e `bash tests/smoke.sh`.
 
+## Skill para agentes
+
+- Confira `command -v runnerbay` e `runnerbay --help` no ambiente do agente. Se a ajuda não listar `skill`, atualize a CLI antes de prosseguir. Versões antigas podem tratar um subcomando desconhecido como projeto para registro.
+- Execute `runnerbay skill --status` no clone. O comando consulta os arquivos nos dois escopos. Fora do Git, só o global fica disponível.
+- Se a cópia estiver desatualizada, repita `runnerbay skill --install --global` ou `runnerbay skill --install --local`. Se houver conflito, revise o caminho indicado e preserve as edições antes de mover o arquivo por conta própria. Links simbólicos, inclusive nas pastas de destino, bloqueiam a escrita. Use `--target agents` ou `--target claude` para atuar só no destino escolhido.
+- Se a skill instalada não aparecer ou aparecer em duplicidade, confira a confiança no projeto, as regras de descoberta da ferramenta e as cópias nos dois escopos. Reabra a sessão. Para remover uma cópia íntegra, use `--uninstall` com o mesmo escopo e destino, antes de remover a CLI.
+
+Em 15/12/2026, no macOS ARM64, a verificação usou uma pasta pessoal temporária, um repositório descartável e acesso externo bloqueado nos agentes. A tabela registra descoberta, sem executar prompts, jobs ou operações em runners reais. Consulte também os [caminhos documentados](../README.md#agentes-de-ia).
+
+| Ferramenta | Evidência observada |
+| --- | --- |
+| Codex CLI 0.177.4 | `skills/list` retornou `runnerbay` habilitada nos escopos de usuário e repositório. |
+| Claude Code 2.1.327 | A lista de comandos na inicialização incluiu `runnerbay` em testes separados de cada escopo. |
+| OpenCode 1.18.35 | `opencode debug skill` listou a skill em cada escopo. Com os dois destinos, o caminho selecionado pode variar. |
+| GitHub Copilot CLI 1.0.63 | O menu sugeriu `/runnerbay` nos dois escopos, testados separadamente. |
+| Kimi Code 2.10.0 | O menu exibiu `skill:runnerbay` como global e, em outro teste, como local após confiar no projeto temporário. |
+| Antigravity CLI 1.5.31 | A sessão exigiu login antes da consulta. Descoberta pendente. |
+| Gemini CLI | Executável indisponível no PATH. |
+| Cursor | O comando `agent` disponível era o Grok 1.0.92. Seu `inspect --json` listou a cópia global. A descoberta no editor Cursor segue sem confirmação. |
+
 ## Falhas de partida e recuperação
 
 - Se o GitHub indicar mudança de proprietário, visibilidade ou estado, confira todos os projetos da máquina antes de ligar. Não edite IDs no inventário para contornar a recusa.

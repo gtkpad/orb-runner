@@ -12,6 +12,7 @@ Execute na raiz do repositório.
 
 - `bash build.sh` gera `runnerbay.sh`, verifica a sintaxe e atualiza o SHA-256 em `install.sh`. Após editar fontes, inclua os dois artefatos no mesmo commit.
 - `bash runnerbay.sh --help` apresenta a CLI. Sem argumentos ela pode registrar um runner.
+- `bash runnerbay.sh skill` exibe o guia offline. Mantenha a ativação em `src/SKILL.md`, o guia em `src/guide.md` e as operações de instalação em `src/skill.sh`. Preserve o despacho antes da autenticação e do acesso ao inventário.
 - `bash install.sh` instala a CLI em `~/.local/bin` e configura o PATH.
 
 Mantenha compatibilidade com Bash 3.2 e Python 3.8+. Use dois espaços no Bash, quatro no Python e funções em `snake_case`. Coloque expansões entre aspas, reutilize `fail` e `log` e escreva diagnósticos e documentação em português.
@@ -20,7 +21,7 @@ Mantenha compatibilidade com Bash 3.2 e Python 3.8+. Use dois espaços no Bash, 
 
 Após o build, execute as quatro suítes.
 
-- `bash tests/smoke.sh` cobre reprodução do build, instalação, CLI e compatibilidade do inventário.
+- `bash tests/smoke.sh` cobre reprodução do build, instalação, CLI, proteção das skills e compatibilidade do inventário. Teste a descoberta pelos agentes com HOME e repositório temporários, sem enviar prompts a modelos.
 - `bash tests/workflows.sh` verifica edições e preservação de YAML em Git temporário.
 - `bash tests/modes.sh` simula Docker, coexistência e rejeição de configurações inseguras.
 - `bash tests/native.sh` testa controles simulados, plist, regras de sudo e limpeza do workspace.
