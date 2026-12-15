@@ -32,10 +32,27 @@ Em 15/12/2026, a revisão `3671680` executou três jobs manuais em um repositór
 
 Cada job exigiu que o marcador do job anterior estivesse ausente e criou um novo marcador no checkout. O primeiro marcador foi confirmado no disco entre execuções. O runner operou como UID e GID 1001, com capacidades efetivas zeradas, `NoNewPrivs=1`, sem socket Docker e sem elevação via sudo. Os limites observados nos cgroups coincidiram com os configurados.
 
-O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em repouso indicou 58,62 MiB no `docker stats`. Esses valores excluem o custo total da VM compartilhada. Um quarto job foi concluído em paralelo com o runner macOS nativo. A validação não mediu ganho sobre o Ubuntu tradicional, reinício do Mac ou recuperação após reinício do daemon Docker.
+O registro inicial levou 18,5 s com a imagem já disponível. Uma amostra em repouso indicou 58,62 MiB no `docker stats`. Esses valores excluem o custo total da VM compartilhada. Um quarto job foi concluído em paralelo com o runner macOS nativo. Uma [rodada posterior](architecture.md#recuperação-após-a-atualização) verificou a recuperação do Docker durante o reinício do OrbStack.
+
+## Imagem local e migração
+
+Em novos registros, a CLI envia apenas o Dockerfile ao Docker do OrbStack. A construção usa o manifesto oficial fixado, baixa atualizações assinadas do Ubuntu para `libc6` e `libc-bin` e exige no mínimo `2.39-0ubuntu8.13`. A imagem final mantém o Node interno para as actions e remove o npm interno e ferramentas Docker sem uso. Para usar npm no projeto, configure Node com `actions/setup-node`. O build requer acesso aos repositórios do Ubuntu. Um erro impede criar o container.
+
+A CLI grava o ID da imagem produzida e o ID do container no inventário. Ao repetir o registro, reutiliza a instância verificada. A imagem inicial pode mudar entre builds por causa das atualizações do Ubuntu. As atualizações automáticas do runner também podem modificar o conteúdo do container.
+
+Registros anteriores sem ID de imagem continuam reconhecidos pelo digest original e exibem aviso. Atualizar a CLI não modifica o ambiente existente. Para migrar, suspenda disparos, confirme que não há jobs, pare o runner e preserve os dados necessários. Remova o registro antigo no GitHub, arquive o inventário correspondente fora do diretório ativo e retire o container antigo de circulação antes de registrar novamente. Só faça isso após conferir os IDs. Trate qualquer cópia do container como material sensível. O novo registro recebe outro ID.
 
 ## Auditoria da imagem
 
 Em 15/12/2026, o Trivy 0.76.2 verificou o manifesto Linux ARM64 fixado no provedor. A base de vulnerabilidades de 13/12 apontou 40 ocorrências altas, correspondentes a 32 identificadores distintos, e nenhuma crítica. Foram 22 em componentes Node.js, 16 em binários Go de ferramentas de container e duas no Ubuntu. Duas ocorrências não tinham versão corrigida indicada.
 
 O resultado identifica componentes presentes. A análise não determinou quais falhas podem ser acionadas por um job. O bloqueio do socket Docker e da elevação de privilégios limita o acesso ao hospedeiro. A imagem continua exigindo código confiável. Na atualização do runner, confira novamente o manifesto ARM64, repita a varredura e valide o novo digest em um projeto de teste antes da adoção. Não substitua o digest de uma instalação existente sem planejar a transição do registro.
+
+A imagem local construída pela CLI em 15/12/2026, ID `sha256:d6173930702bd4bef8c11deff092e89db88100f18e5eac2bb449ec73b592c0d8`, foi analisada separadamente pelo Trivy. Foram nove alvos examinados, sem ocorrência alta ou crítica nesse recorte. O resultado vale para essa imagem e base de dados. A imagem original continua com os achados acima. O job real verificou a ausência das ferramentas removidas e executou Python, TypeScript e .NET.
+
+Para verificar uma instalação, substitua `ID` pelo ID numérico do repositório e confira se a imagem corresponde ao registro local.
+
+```bash
+image=$(docker --context orbstack inspect runnerbay-linux-container-ID --format '{{.Image}}')
+DOCKER_HOST="unix://$HOME/.orbstack/run/docker.sock" trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
+```

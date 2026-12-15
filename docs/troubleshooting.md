@@ -10,7 +10,7 @@
 ## Falhas de partida e recuperação
 
 - Se o GitHub indicar mudança de proprietário, visibilidade ou estado, confira todos os projetos da máquina antes de ligar. Não edite IDs no inventário para contornar a recusa.
-- Se o Ubuntu estiver ligado com serviço inativo e registro offline, confirme a ausência de jobs e repita `runnerbay register dono/projeto --os linux --mode vm` com a mesma opção de compartilhamento da instalação original. Confira se o ID foi preservado. A unidade de teste do Ubuntu usava `Restart=no`.
+- Se o Ubuntu estiver ligado com serviço inativo e registro offline, confirme a ausência de jobs e repita `runnerbay register dono/projeto --os linux --mode vm` com a mesma opção de compartilhamento da instalação original. Confira se o ID foi preservado. O registro atual habilita recuperação automática. Em falhas repetidas, confira `runnerbay logs linux dono/projeto --mode vm` e corrija a causa antes de repetir o registro. O systemd limita as tentativas para evitar reinícios contínuos.
 - Se a máquina macOS estiver sem serviço carregado após falha do launchd, use `runnerbay stop macos dono/projeto --mode native` para assegurar a desativação no boot antes de investigar o plist e as permissões.
 - Se o build for interrompido, repita `bash build.sh` e confira os dois arquivos gerados antes de distribuir.
 

@@ -12,7 +12,7 @@
 
 A CLI valida o par sistema/modo e rejeita sistemas repetidos antes de autenticar. A resolução usa uma lista fechada de provedores. O ciclo comum consulta identidade e ocupação no GitHub antes de parar, verifica o serviço e aguarda confirmação online após registro ou inicialização.
 
-Entradas antigas `SISTEMA-ID.json` sem `mode` representam `vm`. A leitura preserva o arquivo. Os modos novos usam `linux-container-ID.json` e `macos-native-ID.json`. O primeiro guarda também o ID completo da instância Docker. O segundo depende do vínculo entre o proprietário, o projeto e os UIDs do operador e do serviço em arquivo administrado pelo root.
+Entradas antigas `SISTEMA-ID.json` sem `mode` representam `vm`. A leitura preserva o arquivo. Os modos novos usam `linux-container-ID.json` e `macos-native-ID.json`. O primeiro guarda o ID completo da instância Docker e, nas instalações novas, o ID da imagem local. O provedor confere os dois antes de operar. O segundo depende do vínculo entre o proprietário, o projeto e os UIDs do operador e do serviço em arquivo administrado pelo root.
 
 Antes de ligar ou reiniciar, a CLI consulta o GitHub e compara o nome e os IDs do repositório e do proprietário. O projeto precisa continuar privado e ativo. Em uma máquina compartilhada, a validação cobre todos os projetos inventariados, inclusive quando o registro de um projeto aciona a partida da máquina. O comando de parada permanece disponível se a visibilidade mudar, sujeito à confirmação de identidade, conexão e ausência de job.
 
@@ -24,7 +24,7 @@ O nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. Os registros usam 
 
 | Sistema e modo | Ambiente | Evidência disponível |
 | --- | --- | --- |
-| Linux `vm` | Ubuntu no OrbStack | Builds ARM64 e recuperação por novo registro após interrupção do serviço. |
+| Linux `vm` | Ubuntu no OrbStack | Builds ARM64 e recuperação automática após SIGTERM e reinício do OrbStack. |
 | Linux `container` | Docker do OrbStack | [Jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
 | macOS `native` | Conta padrão e LaunchDaemon | [Jobs ARM64 em conta dedicada](macos.md#macos-nativo), isolamento de arquivo privado, bloqueio de parada durante o job e reinício do serviço. |
 | macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
@@ -55,6 +55,12 @@ Na segunda rodada, as medições antes dos jobs e os maiores valores observados 
 Os métodos contabilizam caches e páginas compartilhadas de formas diferentes. As leituras ocorreram aproximadamente a cada nove segundos e podem omitir picos. O serviço Ubuntu consumiu cerca de 58 segundos de CPU no intervalo. O Docker indicou até 187% de CPU e a soma dos processos da conta macOS chegou a 91%. O host reportou 15 GiB em uso já antes da rodada, com outras máquinas ativas. Após o primeiro build, o diretório do runner Ubuntu ocupou 1,2 GiB e a camada gravável do container, cerca de 867 MiB. Esses números excluem a infraestrutura compartilhada.
 
 Com os runners ociosos, o teste enviou SIGTERM aos processos de validação. Docker e launchd recuperaram os serviços automaticamente. O Ubuntu precisou de novo `register` e manteve o ID. Os três executaram a segunda rodada após a recuperação. O teste preservou as outras máquinas e não reiniciou o Mac, o daemon Docker ou o OrbStack.
+
+## Recuperação após a atualização
+
+O registro no Ubuntu instala o complemento systemd `runnerbay-recovery.conf` da unidade validada. Ele aplica `Restart=always`, `RestartSec=5` e `KillMode=control-group`, com limite de cinco partidas em 120 segundos. A parada explícita da unidade ou da máquina continua sendo respeitada. Repita o registro original para atualizar instalações anteriores, mantendo a opção de compartilhamento.
+
+Em 15/12/2026, o contador de reinícios passou de zero para um após SIGTERM no Ubuntu de teste. O serviço mudou de PID, preservou o ID remoto e executou um job sem intervenção. Em outro teste, o OrbStack chegou ao estado parado e voltou em 17,3 s. O Ubuntu e o novo container retomaram a operação. O container que estava parado permaneceu parado. As demais máquinas e os serviços previamente ativos foram conferidos depois da partida. O Mac permaneceu ligado.
 
 ## Compatibilidade e limites
 
