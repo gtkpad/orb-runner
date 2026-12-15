@@ -18,7 +18,7 @@ RunnerBay — runners privados no Mac
   runnerbay install [--os linux|macos|windows]
   runnerbay install dono/repo --os macos --mode native
   runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
-  runnerbay [register] --ajustar [--compartilhar] [--os linux]
+  runnerbay [register] --ajustar [--compartilhar] [--os SISTEMA] [--mode MODO]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
 Modos: --mode vm (padrão), --mode container (Linux ARM64, sem Docker interno)
@@ -104,7 +104,6 @@ main() {
   fi
   if [ "$mode" != vm ]; then
     [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
-    [ "$patch" = 0 ] || fail 'Ajuste indisponível para este modo.'
   fi
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then

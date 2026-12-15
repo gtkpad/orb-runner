@@ -10,6 +10,23 @@ labels = {
     "windows": ("runnerbay-windows-arm64", {"windows-latest", "windows-2025", "windows-2022"}),
 }
 selected = sys.argv[1].split(",")
+mode = sys.argv[2] if len(sys.argv) > 2 else "vm"
+if mode != "vm":
+    if (mode, selected) not in (("native", ["macos"]), ("container", ["linux"])):
+        raise SystemExit("Sistema incompatível com o modo selecionado.")
+    system = selected[0]
+    labels[system] = (f"runnerbay-{system}-{mode}-arm64", labels[system][1])
+    print("Revise scripts e actions externas antes de ativar o runner selecionado.")
+
+def compatible(system, fields, body):
+    if mode == "vm" and system == "linux":
+        return True
+    if {"container", "services"}.intersection(fields):
+        return False
+    if mode != "vm" and any(re.search(r"\b(?:docker|podman)\b", line, re.I) for _, _, line in body):
+        return False
+    return True
+
 
 def adjust(text):
     lines = text.splitlines(True)
@@ -49,7 +66,7 @@ def adjust(text):
                 hit = re.fullmatch(r"""( +runs-on\s*:\s*)(['"]?)([\w.-]+)\2([ \t]*(?:#.*)?(?:\r?\n)?)""", lines[i])
                 if hit and (pos+1 == len(body) or body[pos+1][1] == indent):
                     system = next((os for os in selected if hit[3] in labels[os][1]), None)
-                    if system and (system == "linux" or not {"container", "services"}.intersection(fields)):
+                    if system and compatible(system, fields, body):
                         expr = "${{ vars.USE_GITHUB_RUNNER == 'true' && '" + hit[3] + "' || '" + labels[system][0] + "' }}"
                         lines[i] = hit[1] + expr + hit[4]
                         changed += 1

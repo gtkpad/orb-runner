@@ -1,0 +1,26 @@
+name: modos
+on: push
+jobs:
+  linux:
+    runs-on: ubuntu-latest # simples
+    steps:
+      - run: uname -m
+  apple:
+    runs-on: macos-15
+    steps:
+      - run: xcodebuild -version
+  db:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker compose up
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://alpine
+  previous:
+    runs-on: orbstack

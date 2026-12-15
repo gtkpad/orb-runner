@@ -21,3 +21,16 @@ grep -q "runnerbay-macos-arm64" "$file"
 grep -q "runnerbay-windows-arm64" "$file"
 [ "$(grep -c 'runs-on: ubuntu-latest' "$file")" = 3 ]
 if grep -q 'USE_GITHUB_RUNNER' .github/workflows/dirty.yml; then exit 1; fi
+
+cp "$base/tests/fixtures/modes.yml" .github/workflows/modes.yml
+git add .github/workflows/modes.yml
+git -c user.name=test -c user.email=test@example.com commit -qm modes
+for pair in linux:container macos:native; do
+  git restore "$file" .github/workflows/modes.yml
+  python3 -I "$base/src/workflows.py" "${pair%:*}" "${pair#*:}"
+  [ "$(grep -c USE_GITHUB_RUNNER .github/workflows/modes.yml)" = 1 ]
+  grep -q "runnerbay-${pair%:*}-${pair#*:}-arm64" .github/workflows/modes.yml
+  grep -q 'runs-on: orbstack' .github/workflows/modes.yml
+  grep -q "runs-on: 'ubuntu-24.04' # keep" "$file"
+  if grep -q USE_GITHUB_RUNNER .github/workflows/dirty.yml; then exit 1; fi
+done
