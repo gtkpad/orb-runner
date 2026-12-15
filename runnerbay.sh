@@ -356,6 +356,16 @@ power_state() {
   case "$power" in running|stopped|absent) ;; *) fail "Estado desconhecido: $power";; esac
 }
 
+confirm_machine_projects() (
+  local selected=$machine entry
+  if [ "$shared" = 0 ]; then confirm_project; return; fi
+  for entry in "$root"/*.json; do
+    [ -f "$entry" ] || continue
+    load "$entry"
+    if [ "$machine" = "$selected" ]; then confirm_project; fi
+  done
+)
+
 setup_repo() {
   local instance='' saved='' runner_id='' original
   capacity
@@ -384,6 +394,7 @@ setup_repo() {
     exclusive
   fi
   if [ -n "$saved" ] && [ -n "$remote" ] && [ "$saved" != "$remote" ]; then fail 'Conflito remoto.'; fi
+  if [ "$shared:$power" = 1:stopped ]; then confirm_machine_projects; fi
   "$provider"_prepare
   "$provider"_register
   await_service
@@ -413,15 +424,7 @@ operate_machine() {
   [ "$power" != absent ] || fail "Máquina órfã: $machine"
   if [ "$action" = start ] || [ "$action" = restart ]; then
     capacity
-    if [ "$shared" = 1 ]; then
-      for entry in "$root"/*.json; do
-        load "$entry"
-        if [ "$machine" = "$selected" ]; then confirm_project; fi
-      done
-      load "$1"
-    else
-      confirm_project
-    fi
+    confirm_machine_projects
     if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   fi
   if [ "$provider:$power:$action" = native:stopped:stop ]; then

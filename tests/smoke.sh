@@ -80,6 +80,12 @@ export VM=gha-user-1 OWNER=owner-1
 mv "$tmp/.config/runnerbay" "$tmp/previous"
 "$cli" --compartilhar a/b
 "$cli" stop linux | grep 'afeta a/b'
+jq '.repo="a/public" | .id="23" | .runner="8"' "$tmp/.config/runnerbay/linux-22.json" > "$tmp/.config/runnerbay/linux-23.json"
+reject "$cli" --compartilhar a/b
+grep -q 'privado ativo' "$tmp/out"
+reject "$cli" start linux a/b
+grep -q 'privado ativo' "$tmp/out"
+[ "$(cat "$tmp/power")" = stopped ]
 echo 'smoke OK'
 bash tests/workflows.sh
 mkdir "$tmp/seed"
