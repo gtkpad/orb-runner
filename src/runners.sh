@@ -1,7 +1,7 @@
 capacity() {
   local disk ram path
   case "$provider" in
-    linux) disk=8; ram=4 ;;
+    linux|docker) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
@@ -17,6 +17,7 @@ prepare() {
   capacity
   case "$provider" in
     linux) start_orb ;;
+    docker) docker_install ;;
     macos|windows)
       [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
       "$provider"_install ;;
@@ -29,7 +30,7 @@ power_state() {
 }
 
 setup_repo() {
-  local saved='' runner_id='' original
+  local instance='' saved='' runner_id='' original
   capacity
   metadata "$1"
   identity

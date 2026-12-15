@@ -20,7 +20,8 @@ RunnerBay — runners privados no Mac
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
-Use --mode vm para selecionar explicitamente o modo tradicional.
+Modos: --mode vm (padrão) ou --mode container (Linux ARM64, sem Docker interno).
+Use a opção também em status, logs e controle. Em caso de ambiguidade, indique o modo.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
 entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
@@ -30,6 +31,7 @@ HELP
 
 doctor() {
   uname -sm
+  if [ "$mode" = container ]; then docker_check; capacity; return; fi
   sysctl hw.memsize
   df -h "$HOME" "${TMPDIR:-/tmp}"
   for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
@@ -78,7 +80,7 @@ main() {
     shift
   done
   mode=${requested:-vm}
-  case "$mode" in vm) ;; *) fail 'Modo inválido.';; esac
+  case "$mode" in vm|container) ;; *) fail 'Modo inválido.';; esac
   case "$action" in
     status|start|stop|restart|logs)
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
@@ -94,6 +96,10 @@ main() {
     doctor; return
   fi
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
+  if [ "$mode" != vm ]; then
+    [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
+    [ "$patch" = 0 ] || fail 'Ajuste indisponível para este modo.'
+  fi
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
     [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
@@ -209,6 +215,7 @@ lookup() {
       continue
     fi
     [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    [ "$mode" = vm ] || [ "$labels" = "$label" ] || fail 'Etiquetas adicionais em runner restrito.'
     remote=$rid; online=$status; busy=$active
   done <<<"$rows"
 }
@@ -245,6 +252,7 @@ lock() {
 
 resolve_provider() {
   case "$mode:$os" in
+    container:linux) provider=docker ;;
     vm:linux|vm:macos|vm:windows) provider=$os ;;
     *) fail "Combinação incompatível: $os / $mode" ;;
   esac
@@ -265,23 +273,30 @@ identity() {
     runner_name=$machine
   fi
   file=$root/$os-$repo_id.json
+  if [ "$mode" != vm ]; then
+    machine=runnerbay-$os-$mode-$repo_id
+    runner_name=$machine
+    label=runnerbay-$os-$mode-arm64
+    file=$root/$os-$mode-$repo_id.json
+  fi
 }
 
 save() {
   local tmp
   tmp=$(mktemp "$root/.entry.XXXXXXXX")
-  jq -n --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
+  jq -n --arg instance "${instance:-}" --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
     --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
-    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared}' > "$tmp"
+    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared} + (if $mode=="container" then {instance:$instance} else {} end)' > "$tmp"
   mv -f "$tmp" "$file"
 }
 
 load() {
   local row expected
-  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end)]|@tsv' "$1")
-  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode <<<"$row"
+  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end),(.instance // "-")]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode instance <<<"$row"
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
   [ "$shared" = 0 ] || [ "$mode:$os" = vm:linux ] || fail 'Compartilhamento inválido.'
+  if [ "$mode" = container ]; then [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'; fi
   identity
   [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
   runner_id=$saved
@@ -289,7 +304,7 @@ load() {
 capacity() {
   local disk ram path
   case "$provider" in
-    linux) disk=8; ram=4 ;;
+    linux|docker) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
@@ -305,6 +320,7 @@ prepare() {
   capacity
   case "$provider" in
     linux) start_orb ;;
+    docker) docker_install ;;
     macos|windows)
       [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
       "$provider"_install ;;
@@ -317,7 +333,7 @@ power_state() {
 }
 
 setup_repo() {
-  local saved='' runner_id='' original
+  local instance='' saved='' runner_id='' original
   capacity
   metadata "$1"
   identity
@@ -920,6 +936,101 @@ macos_service() {
   service=$(mac 'if launchctl print "gui/$(id -u)/$1" | grep -q "state = running"; then echo active; else echo inactive; fi' _ "$unit")
 }
 macos_logs() { mac 'tail -n 40 "$HOME/Library/Logs/$1/"*.log' _ "$unit"; }
+# Manifesto linux/arm64 do actions-runner 2.339.0.
+docker_image=ghcr.io/actions/actions-runner@sha256:07b2e8de9e0a6a879578d0103012b6cea1317f765d92d9e163ab72efc25d9da4
+
+engine() {
+  docker --host "unix://$HOME/.orbstack/run/docker.sock" "$@"
+}
+
+docker_check() {
+  [ "$(uname -m)" = arm64 ] || fail 'Container requer Apple Silicon.'
+  [ "$(engine info --format '{{.OperatingSystem}} {{.Architecture}}')" = 'OrbStack aarch64' ] ||
+    fail 'Docker ARM64 do OrbStack indisponível.'
+}
+
+docker_install() {
+  start_orb
+  docker_check
+  engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
+}
+
+docker_power() {
+  local listing
+  docker_check
+  listing=$(engine ps -a --no-trunc --filter "name=^/$machine$" --format '{{.ID}}')
+  if [ -z "$listing" ]; then power=absent; return; fi
+  [[ "$listing" =~ ^[0-9a-f]{64}$ && "$listing" = "$instance" ]] || fail 'Container desconhecido ou substituído.'
+  docker_verify
+}
+
+docker_verify() {
+  power=$(engine container inspect "$instance" | jq -er --arg image "$docker_image" --arg name "/$machine" \
+    --arg repo "$owner_id/$repo_id" '
+    .[0] | select(.Name==$name and .Config.Image==$image and .Config.User=="1001:1001"
+      and .Config.Labels["runnerbay.repo"]==$repo and .Mounts==[]
+      and (.NetworkSettings.Networks|keys)==["bridge"]
+      and (.HostConfig | .Privileged==false and .NetworkMode=="bridge"
+        and .CapDrop==["ALL"] and (.CapAdd|length)==0 and (.Devices|length)==0
+        and .SecurityOpt==["no-new-privileges"] and .PidMode=="" and .IpcMode=="private"
+        and .NanoCpus==2000000000 and .Memory==4294967296 and .PidsLimit==512
+        and .RestartPolicy.Name=="unless-stopped"))
+    | if .State.Status=="running" then "running" elif .State.Status=="exited" or .State.Status=="created"
+      then "stopped" else error("estado inesperado") end') || fail 'Container em estado ou configuração insegura.'
+}
+
+docker_prepare() {
+  if [ "$power" = absent ]; then
+    instance=$(engine create --name "$machine" --label "runnerbay.repo=$owner_id/$repo_id" \
+      --user 1001:1001 --cap-drop ALL --security-opt no-new-privileges --network bridge --ipc private \
+      --cpus 2 --memory 4g --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
+      "$docker_image" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
+    [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
+    docker_verify
+    engine start "$instance" >/dev/null
+  elif [ "$power" = stopped ]; then
+    docker_start
+  fi
+}
+
+docker_identity() {
+  runner_id=$(engine exec "$instance" jq -er --arg n "$runner_name" --arg url "https://github.com/$repo" \
+    'select(.agentName==$n and .gitHubUrl==$url) | .agentId' .runner)
+}
+
+docker_register() {
+  if [ -z "$saved" ]; then
+    token | engine exec -i "$instance" /bin/bash -ec '
+      umask 077
+      read -r ACTIONS_RUNNER_INPUT_TOKEN
+      export ACTIONS_RUNNER_INPUT_TOKEN
+      exec ./config.sh --unattended --no-default-labels --url "$1" --name "$2" --labels "$3" --work _work' \
+      _ "https://github.com/$repo" "$runner_name" "$label"
+  fi
+  docker_identity
+  reconcile
+  confirm_remote
+  save
+  engine exec "$instance" touch .runnerbay-ready
+}
+
+docker_start() {
+  confirm_remote
+  docker_verify
+  engine start "$instance" >/dev/null
+}
+docker_stop() { engine stop "$instance" >/dev/null; }
+docker_logs() { engine logs --tail 40 "$instance"; }
+docker_service() {
+  unit=$machine
+  service=inactive
+  if engine exec "$instance" /bin/bash -c '
+    test -f .runnerbay-ready || exit 1
+    for proc in /proc/[0-9]*/exe; do
+      if [ "$(readlink "$proc")" = /home/runner/bin/Runner.Listener ]; then exit 0; fi
+    done
+    exit 1'; then service=active; fi
+}
 adjust_workflows() {
   cd "$(git rev-parse --show-toplevel)"
   python3 -I - "$systems" <<'PY'

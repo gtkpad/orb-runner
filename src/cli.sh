@@ -20,7 +20,8 @@ RunnerBay — runners privados no Mac
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
-Use --mode vm para selecionar explicitamente o modo tradicional.
+Modos: --mode vm (padrão) ou --mode container (Linux ARM64, sem Docker interno).
+Use a opção também em status, logs e controle. Em caso de ambiguidade, indique o modo.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
 entre projetos de confiança (Docker compartilhado). --ajustar edita somente o clone
@@ -30,6 +31,7 @@ HELP
 
 doctor() {
   uname -sm
+  if [ "$mode" = container ]; then docker_check; capacity; return; fi
   sysctl hw.memsize
   df -h "$HOME" "${TMPDIR:-/tmp}"
   for tool in gh jq python3 orb tart utmctl; do command -v "$tool" || echo "$tool ausente"; done
@@ -78,7 +80,7 @@ main() {
     shift
   done
   mode=${requested:-vm}
-  case "$mode" in vm) ;; *) fail 'Modo inválido.';; esac
+  case "$mode" in vm|container) ;; *) fail 'Modo inválido.';; esac
   case "$action" in
     status|start|stop|restart|logs)
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
@@ -94,6 +96,10 @@ main() {
     doctor; return
   fi
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
+  if [ "$mode" != vm ]; then
+    [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
+    [ "$patch" = 0 ] || fail 'Ajuste indisponível para este modo.'
+  fi
   [ "$shared" = 0 ] || [ "$systems" = linux ] || fail 'Compartilhamento apenas Linux.'
   if [ "$patch" = 1 ]; then
     [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'

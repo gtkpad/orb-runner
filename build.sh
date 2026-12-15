@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 {
-  cat src/{cli,github,inventory,runners}.sh src/providers/{orbstack,utm,tart}.sh
+  cat src/{cli,github,inventory,runners}.sh src/providers/{orbstack,utm,tart,docker}.sh
   echo 'adjust_workflows() {'
   echo '  cd "$(git rev-parse --show-toplevel)"'
   echo "  python3 -I - \"\$systems\" <<'PY'"

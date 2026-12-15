@@ -79,6 +79,7 @@ lookup() {
       continue
     fi
     [[ "$rid" =~ ^[0-9]+$ && -z "$remote" && ",$labels," == *",$label,"* ]] || fail "Nome ou etiquetas em conflito: $runner_name"
+    [ "$mode" = vm ] || [ "$labels" = "$label" ] || fail 'Etiquetas adicionais em runner restrito.'
     remote=$rid; online=$status; busy=$active
   done <<<"$rows"
 }
