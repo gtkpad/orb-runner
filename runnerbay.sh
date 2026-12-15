@@ -307,19 +307,22 @@ identity() {
 save() {
   local tmp
   tmp=$(mktemp "$root/.entry.XXXXXXXX")
-  jq -n --arg instance "${instance:-}" --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
+  jq -n --arg image "${image_id:-}" --arg instance "${instance:-}" --arg mode "$mode" --arg repo "$repo" --arg os "$os" --arg id "$repo_id" --arg owner "$owner_id" \
     --arg machine "$machine" --arg runner "$runner_id" --arg shared "$shared" \
-    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared} + (if $mode=="container" then {instance:$instance} else {} end)' > "$tmp"
+    '{mode:$mode,repo:$repo,os:$os,id:$id,owner:$owner,machine:$machine,runner:$runner,shared:$shared} + (if $mode=="container" then {instance:$instance,image:$image} else {} end)' > "$tmp"
   mv -f "$tmp" "$file"
 }
 
 load() {
   local row expected
-  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end),(.instance // "-")]|@tsv' "$1")
-  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode instance <<<"$row"
+  row=$(jq -er 'select(type=="object") | [.repo,.os,.id,.owner,.machine,.runner,.shared,(if has("mode") then .mode else "vm" end),(.instance // "-"),(if has("image") then .image else "legacy" end)]|@tsv' "$1")
+  IFS=$'\t' read -r repo os repo_id owner_id expected saved shared mode instance image_id <<<"$row"
   [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && "$os" =~ ^(linux|windows|macos)$ && "$repo_id" =~ ^[0-9]+$ && "$owner_id" =~ ^[0-9]+$ && "$saved" =~ ^[0-9]+$ && "$shared" =~ ^[01]$ ]] || fail "Inventário inválido: $1"
   [ "$shared" = 0 ] || [ "$mode:$os" = vm:linux ] || fail 'Compartilhamento inválido.'
-  if [ "$mode" = container ]; then [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'; fi
+  if [ "$mode" = container ]; then
+    [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
+    [[ "$image_id" = legacy || "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'ID de imagem inválido.'
+  fi
   identity
   [ "$machine" = "$expected" ] && [ "$file" = "$1" ] || fail 'Inventário inconsistente.'
   runner_id=$saved
@@ -1016,19 +1019,44 @@ docker_install() {
   engine image inspect "$docker_image" >/dev/null 2>&1 || engine pull "$docker_image"
 }
 
+# Constrói sem contexto local. O Node interno executa actions, o npm do job vem de setup-node.
+docker_build() {
+  image_id=$({
+    printf 'FROM %s\n' "$docker_image"
+    cat <<'DOCKERFILE'
+USER root
+RUN set -eu; \
+    apt-get --error-on=any update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13; \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.39-0ubuntu8.13; \
+    rm -rf /var/lib/apt/lists/* /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/ctr /usr/bin/runc \
+      /usr/bin/docker /usr/bin/docker-init /usr/bin/docker-proxy /usr/bin/dockerd /usr/local/lib/docker/cli-plugins/docker-buildx \
+      /home/runner/externals/node24/lib/node_modules/npm /home/runner/externals/node24/bin/npm /home/runner/externals/node24/bin/npx
+USER 1001:1001
+DOCKERFILE
+  } | engine build --quiet --no-cache -)
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'Build sem ID de imagem válido.'
+}
+
 docker_power() {
   local listing
   docker_check
   listing=$(engine ps -a --no-trunc --filter "name=^/$machine$" --format '{{.ID}}')
   if [ -z "$listing" ]; then power=absent; return; fi
   [[ "$listing" =~ ^[0-9a-f]{64}$ && "$listing" = "$instance" ]] || fail 'Container desconhecido ou substituído.'
+  if [ "$image_id" = legacy ]; then
+    echo "Aviso: $repo ainda usa a imagem original. Confira o guia de migração do container." >&2
+  fi
   docker_verify
 }
 
 docker_verify() {
-  power=$(engine container inspect "$instance" | jq -er --arg image "$docker_image" --arg name "/$machine" \
+  power=$(engine container inspect "$instance" | jq -er --arg base "$docker_image" --arg image "$image_id" --arg name "/$machine" \
     --arg repo "$owner_id/$repo_id" '
-    .[0] | select(.Name==$name and .Config.Image==$image and .Config.User=="1001:1001"
+    .[0] | select(.Name==$name and
+      (if $image=="legacy" then .Config.Image==$base else .Image==$image and .Config.Image==$image end)
+      and .Config.User=="1001:1001"
       and .Config.Labels["runnerbay.repo"]==$repo and .Mounts==[]
       and (.NetworkSettings.Networks|keys)==["bridge"]
       and (.HostConfig | .Privileged==false and .NetworkMode=="bridge"
@@ -1042,11 +1070,12 @@ docker_verify() {
 
 docker_prepare() {
   if [ "$power" = absent ]; then
+    docker_build
     instance=$(engine create --name "$machine" --label "runnerbay.repo=$owner_id/$repo_id" \
       --user 1001:1001 --cap-drop ALL --security-opt no-new-privileges --network bridge --ipc private \
       --env ACTIONS_RUNNER_HOOK_JOB_STARTED=/home/runner/clean.sh \
       --cpus 2 --memory 4g --pids-limit 512 --restart unless-stopped --entrypoint /bin/bash \
-      "$docker_image" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
+      "$image_id" -ec 'umask 077; until test -f .runnerbay-ready; do sleep 1; done; exec ./run.sh')
     [[ "$instance" =~ ^[0-9a-f]{64}$ ]] || fail 'ID de container inválido.'
     docker_verify
     engine start "$instance" >/dev/null

@@ -15,9 +15,15 @@ reject "$cli" register a/b --mode container --compartilhar
 [ ! -e "$tmp/calls" ]
 touch "$tmp/removed"
 "$cli" doctor --os linux --mode container
+BUILD_ERROR=1 reject "$cli" register a/b --mode container
+[ ! -f "$tmp/state" ]
 "$cli" register a/b --mode container
 "$cli" register a/b --mode container
 [ "$(grep -c '^create ' "$tmp/calls")" = 1 ]
+grep -Eq '^FROM ghcr.io/actions/actions-runner@sha256:[a-f0-9]{64}$' "$tmp/Dockerfile"
+grep -q '^USER 1001:1001' "$tmp/Dockerfile"
+[ "$(grep -c '^build ' "$tmp/calls")" = 2 ]
+IMAGE_ID=wrong reject "$cli" stop linux --mode container
 printf '%s\n' '{"repo":"a/b","id":"22","owner":"1","runner":"8","machine":"gha-repo-22","os":"linux","shared":"0"}' > "$tmp/.config/runnerbay/linux-22.json"
 reject "$cli" stop linux a/b
 grep -q 'ambígua' "$tmp/out"

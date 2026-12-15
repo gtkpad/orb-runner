@@ -6,16 +6,20 @@ echo "$*" >> "$MOCK/calls"
 id=$(printf '%064d' 123)
 case "$1" in
   info) echo 'OrbStack aarch64' ;;
+  build)
+    cat > "$MOCK/Dockerfile"
+    [ "${BUILD_ERROR:-0}" = 0 ] || exit 1
+    printf 'sha256:%064d\n' 456 ;;
   image|logs) ;;
   ps) if [ -f "$MOCK/state" ]; then echo "${INSTANCE:-$id}"; fi ;;
   create)
     [[ "$*" = *'--user 1001:1001 --cap-drop ALL --security-opt no-new-privileges'* && "$*" != *'--privileged'* && "$*" != *'docker.sock'* ]]
     echo created > "$MOCK/state"
-    for arg in "$@"; do case "$arg" in ghcr.io/*) echo "$arg" > "$MOCK/image";; esac; done
+    for arg in "$@"; do case "$arg" in sha256:*) echo "$arg" > "$MOCK/image";; esac; done
     echo "$id" ;;
   container)
     cat <<JSON
-[{"Name":"/runnerbay-linux-container-22","Config":{"Image":"$(cat "$MOCK/image")","User":"1001:1001","Labels":{"runnerbay.repo":"1/22"}},
+[{"Image":"${IMAGE_ID:-$(cat "$MOCK/image")}","Name":"/runnerbay-linux-container-22","Config":{"Image":"$(cat "$MOCK/image")","User":"1001:1001","Labels":{"runnerbay.repo":"1/22"}},
 "Mounts":${MOUNTS:-[]},"NetworkSettings":{"Networks":{"bridge":{}}},"HostConfig":{"Privileged":${PRIV:-false},"NetworkMode":"bridge",
 "CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],"PidMode":"","IpcMode":"private","NanoCpus":2000000000,
 "Memory":4294967296,"PidsLimit":512,"RestartPolicy":{"Name":"unless-stopped"}},"State":{"Status":"$(cat "$MOCK/state")"}}]
