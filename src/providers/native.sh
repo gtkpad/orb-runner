@@ -177,11 +177,18 @@ native_start() {
   native_identity
   reconcile
   /usr/bin/sudo -n /bin/launchctl enable "system/$unit"
-  /usr/bin/sudo -n /bin/launchctl bootstrap system "$plist"
+  if ! /usr/bin/sudo -n /bin/launchctl bootstrap system "$plist"; then
+    native_disable
+    fail 'Falha ao carregar o serviço nativo. Inicialização no boot desabilitada.'
+  fi
+}
+
+native_disable() {
+  /usr/bin/sudo -n /bin/launchctl disable "system/$unit" || fail 'Não foi possível desabilitar o serviço no boot.'
 }
 
 native_stop() {
-  /usr/bin/sudo -n /bin/launchctl disable "system/$unit"
+  native_disable
   /usr/bin/sudo -n /bin/launchctl bootout "system/$unit"
 }
 

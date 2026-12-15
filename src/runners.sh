@@ -98,6 +98,10 @@ operate_machine() {
     fi
     if [ "$mode" = vm ] && [ "$os" != linux ]; then exclusive; fi
   fi
+  if [ "$provider:$power:$action" = native:stopped:stop ]; then
+    native_disable
+    return
+  fi
   if [ "$power" = running ] && [ "$action" != start ]; then
     for entry in "$root"/*.json; do
       load "$entry"

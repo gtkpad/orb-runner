@@ -53,8 +53,9 @@ function /bin/launchctl() {
 }
 function /usr/bin/sudo() {
   case "$*" in
-    '-n /bin/launchctl enable system/org.runnerbay.22'|'-n /bin/launchctl disable system/org.runnerbay.22') ;;
-    '-n /bin/launchctl bootstrap system /Library/LaunchDaemons/org.runnerbay.22.plist') touch "$tmp/active" ;;
+    '-n /bin/launchctl enable system/org.runnerbay.22') touch "$tmp/enabled" ;;
+    '-n /bin/launchctl disable system/org.runnerbay.22') rm -f "$tmp/enabled" ;;
+    '-n /bin/launchctl bootstrap system /Library/LaunchDaemons/org.runnerbay.22.plist') [ -z "${BOOT_FAIL:-}" ] || return 1; touch "$tmp/active" ;;
     '-n /bin/launchctl bootout system/org.runnerbay.22') rm "$tmp/active" ;;
     *) exit 1 ;;
   esac
@@ -82,9 +83,21 @@ touch "$tmp/removed"
 if (set -e; RID=8; export RID; main start macos --mode native) >"$tmp/conflict" 2>&1; then exit 1; fi
 grep -q divergente "$tmp/conflict"
 [ ! -e "$tmp/active" ]
-if (export PRIVATE=false; main start macos --mode native) >"$tmp/private" 2>&1; then exit 1; fi
+set +e
+(set -e; export PRIVATE=false; main start macos --mode native) >"$tmp/private" 2>&1
+result=$?
+set -e
+[ "$result" != 0 ]
 grep -q 'privado ativo' "$tmp/private"
+[ ! -e "$tmp/active" ]
+touch "$tmp/enabled"
+(main stop macos --mode native)
+[ ! -e "$tmp/enabled" ]
+if (BOOT_FAIL=1; main start macos --mode native) >"$tmp/failed" 2>&1; then exit 1; fi
+grep -q 'Falha ao carregar' "$tmp/failed"
+[ ! -e "$tmp/enabled" ]
 [ ! -e "$tmp/active" ]
 (unset remote; main start macos --mode native)
 [ -e "$tmp/active" ]
+[ -e "$tmp/enabled" ]
 echo 'nativo OK'
