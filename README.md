@@ -6,18 +6,19 @@ Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usa
 
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon com Bash e curl. Para instalar pela internet, substitua `SEU_USUARIO/orb-runner` pelo nome completo do repositório público que contém este projeto.
+Use um Mac Intel ou Apple Silicon com Bash e curl. No Terminal do Mac, execute este comando para instalar a CLI do repositório público `gtkpad/orb-runner`:
 
 ```bash
-repo="SEU_USUARIO/orb-runner"
-curl -fsSL "https://raw.githubusercontent.com/$repo/main/install.sh" | bash -s -- "$repo"
-export PATH="$HOME/.local/bin:$PATH"
-orb-runner --help
+curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/main/install.sh" | bash
 ```
 
-O instalador copia a ferramenta para `~/.local/bin/orb-runner` sem `sudo`. Se o diretório estiver fora do `PATH`, ele acrescenta um bloco ao `.zshrc` do zsh ou ao perfil de login do Bash. A linha `export` ativa o comando na sessão atual. Em outros shells, inclua o diretório no arquivo de inicialização correspondente.
+O instalador copia a ferramenta para `~/.local/bin/orb-runner` sem `sudo` e configura o `PATH` para novas sessões do zsh ou Bash. Abra uma nova janela do Terminal para usar `orb-runner`; se quiser usá-lo imediatamente na sessão atual, execute `export PATH="$HOME/.local/bin:$PATH"`. Em outros shells, inclua o diretório no arquivo de inicialização correspondente.
 
-**Instalar a CLI não cria máquinas, não registra runners e não altera workflows.** Antes de executar código remoto, confira o repositório de origem. Para fixar uma versão, troque `main` pelo SHA do commit na URL e passe o mesmo SHA como segundo argumento de `bash -s -- "$repo" "$sha"`.
+**Instalar a CLI não cria máquinas, não registra runners e não altera workflows.** Antes de executar código remoto, confira o repositório de origem. Para fixar uma versão, substitua `SHA` pelo hash do commit nas duas posições:
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/SHA/install.sh" | bash -s -- gtkpad/orb-runner SHA
+```
 
 ### Instalação a partir de um clone ou ZIP
 

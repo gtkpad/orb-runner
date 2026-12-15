@@ -1,6 +1,6 @@
 #!/bin/bash
 # Instala somente a CLI. Uso local: bash install.sh
-# Pelo GitHub: curl -fsSL "https://raw.githubusercontent.com/$repo/main/install.sh" | bash -s -- "$repo"
+# Pelo GitHub: curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/main/install.sh" | bash
 set -euo pipefail
 
 fail() { printf 'Erro: %s\n' "$*" >&2; exit 1; }
@@ -12,6 +12,7 @@ install_cli() {
     -h|--help)
       printf '%s\n' 'Uso: bash install.sh [DONO/REPOSITORIO [REF]]' \
         'Sem argumentos, instala o orb-runner.sh que está ao lado deste arquivo.' \
+        'Via curl, sem argumentos, instala de gtkpad/orb-runner (referência: main).' \
         'Com um repositório público, baixa o arquivo da referência informada (padrão: main).' \
         'Destino: ~/.local/bin/orb-runner. Execute sem sudo.'
       return 0 ;;
@@ -21,17 +22,21 @@ install_cli() {
   [ "$(id -u)" != 0 ] || fail 'Execute sem sudo, com seu usuário do Mac.'
   repo=${1:-}
   ref=${2:-main}
+  if [ -z "$repo" ]; then
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+      source_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+      source_file=$source_dir/orb-runner.sh
+      [ -f "$source_file" ] || fail 'Mantenha install.sh e orb-runner.sh na mesma pasta ou informe DONO/REPOSITORIO.'
+    else
+      repo=gtkpad/orb-runner
+    fi
+  fi
   if [ -n "$repo" ]; then
     [[ "$repo" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]] &&
       [ "${repo#*/}" != '.' ] && [ "${repo#*/}" != '..' ] ||
       fail 'Informe o repositório como DONO/NOME, sem a URL.'
     [[ "$ref" =~ ^[a-zA-Z0-9_][a-zA-Z0-9._/-]*$ && "$ref" != *..* ]] ||
       fail 'Referência inválida. Use uma branch, uma tag ou um SHA de commit.'
-  else
-    [ -n "${BASH_SOURCE[0]:-}" ] || fail 'Ao usar curl, passe o repositório depois de bash -s -- .'
-    source_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-    source_file=$source_dir/orb-runner.sh
-    [ -f "$source_file" ] || fail 'Mantenha install.sh e orb-runner.sh na mesma pasta ou informe DONO/REPOSITORIO.'
   fi
 
   bin=$HOME/.local/bin
