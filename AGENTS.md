@@ -1,32 +1,34 @@
 # Repository Guidelines
 
-## Project Structure
+## Estrutura
 
-RunnerBay manages self-hosted GitHub Actions runners from macOS. Start with `src/cli.sh` for argument parsing and command dispatch. Shared GitHub, inventory, and runner logic lives in `src/github.sh`, `src/inventory.sh`, and `src/runners.sh`. Keep VM-specific operations in `src/providers/` under OrbStack (Linux), Tart (macOS), or UTM (Windows). The latter two providers are experimental.
+O RunnerBay gerencia runners privados do GitHub Actions pelo macOS. Comece por `src/cli.sh` para argumentos e despacho. Mantenha a resolução de sistema e modo em `src/inventory.sh`, o ciclo de vida em `src/runners.sh` e a autenticação e reconciliação remota em `src/github.sh`.
 
-Edit `src/workflows.py` for changes to how `--ajustar` rewrites workflow YAML. See `docs/architecture.md` for the system design and `docs/` for platform and troubleshooting guides.
+Em `src/providers/`, o modo padrão `vm` usa OrbStack, Tart ou UTM. Os modos `container` (Linux) e `native` (macOS) usam `docker.sh` e `native.sh`. Altere `src/workflows.py` para ajustar YAML. Consulte [arquitetura](docs/architecture.md) e os guias de cada plataforma.
 
-## Build and Local Development
+## Desenvolvimento
 
-Run commands from the repository root.
+Execute na raiz do repositório.
 
-- `bash build.sh` bundles the Bash modules and Python helper into `runnerbay.sh`, checks Bash syntax, and updates the SHA-256 digest in `install.sh`. Rebuild after editing `src/` and commit both generated changes together.
-- `bash runnerbay.sh --help` previews the CLI without provisioning a VM. Running without arguments can register a runner for the current repository.
-- `bash install.sh` installs the local build into `~/.local/bin/runnerbay` and configures the shell PATH.
+- `bash build.sh` gera `runnerbay.sh`, verifica a sintaxe e atualiza o SHA-256 em `install.sh`. Após editar fontes, inclua os dois artefatos no mesmo commit.
+- `bash runnerbay.sh --help` apresenta a CLI. Sem argumentos ela pode registrar um runner.
+- `bash install.sh` instala a CLI em `~/.local/bin` e configura o PATH.
 
-## Coding Style
+Mantenha compatibilidade com Bash 3.2 e Python 3.8+. Use dois espaços no Bash, quatro no Python e funções em `snake_case`. Coloque expansões entre aspas, reutilize `fail` e `log` e escreva diagnósticos e documentação em português.
 
-Keep shell code compatible with macOS Bash 3.2. Use two spaces for Bash indentation, four for Python, and `snake_case` for functions. Quote shell expansions and reuse `fail` and `log` for diagnostics. Keep CLI messages and documentation in Portuguese. Workflow editing requires Python 3.8 or newer.
+## Testes
 
-## Testing
+Após o build, execute as quatro suítes.
 
-Run both Bash suites after rebuilding.
+- `bash tests/smoke.sh` cobre reprodução do build, instalação, CLI e compatibilidade do inventário.
+- `bash tests/workflows.sh` verifica edições e preservação de YAML em Git temporário.
+- `bash tests/modes.sh` simula Docker, coexistência e rejeição de configurações inseguras.
+- `bash tests/native.sh` testa controles simulados, plist, regras de sudo e limpeza do workspace.
 
-- `bash tests/smoke.sh` checks build reproducibility, installation, and CLI behavior using a temporary home and commands from `tests/mocks/`.
-- `bash tests/workflows.sh` exercises YAML edits in a temporary Git repository using `tests/fixtures/jobs.yml`.
+Estenda as suítes relevantes com casos positivos e negativos. Para workflows, inclua arquivos com edições locais. Preserve a compatibilidade dos registros antigos e bloqueie operações ambíguas antes de alterar recursos.
 
-Extend the relevant suite for each behavior change. For workflow changes, include examples that should change and examples that must remain untouched, including files with local edits.
+## Segurança e entrega
 
-## Commits and Pull Requests
+Execute a CLI sem sudo. Mantenha tokens fora de argumentos, inventário e logs. Use um repositório privado autorizado para jobs reais. A preparação administrativa nativa exige autorização específica. Consulte [diagnóstico](docs/troubleshooting.md) antes de testar em máquinas reais.
 
-Follow recent history with a type, optional scope, and short Portuguese summary, such as `fix(cli): validar argumentos antes do registro`. In the PR, describe the behavior change, link relevant issues, and list the checks run. Distinguish mock results from tests on real VMs and identify the OS and architecture tested.
+Use commits atômicos em português, como `fix(cli): validar modo antes do registro`. No PR, explique a mudança, vincule issues relevantes e identifique sistema, arquitetura, testes simulados e jobs reais separadamente.
