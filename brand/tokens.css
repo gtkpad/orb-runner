@@ -1,0 +1,79 @@
+/* RunnerBay: tokens de design. Guia em docs/brand/BRAND.md.
+   Mantenha este arquivo e tokens.json com os mesmos valores. */
+:root {
+  color-scheme: light dark;
+
+  /* Cores fixas do logo */
+  --rb-brand-petroleo: #0B4A52;
+  --rb-brand-farol: #FFC233;
+  --rb-brand-boia: #D97000;
+
+  /* Tema claro */
+  --rb-color-bg: #FFFFFF;
+  --rb-color-surface: #F1F6F6;
+  --rb-color-border: #C3D2D3;
+  --rb-color-border-strong: #6F8789;
+  --rb-color-text: #12282C;
+  --rb-color-text-muted: #4A6164;
+  --rb-color-primary: #0B4A52;
+  --rb-color-primary-hover: #083A41;
+  --rb-color-on-primary: #FFFFFF;
+  --rb-color-secondary: #D97000;
+  --rb-color-secondary-text: #A14F00;
+  --rb-color-success: #17734A;
+  --rb-color-error: #B8173A;
+  --rb-color-warning: #8A5300;
+
+  /* Tipografia */
+  --rb-font-display: 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  --rb-font-code: 'Sometype Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Forma e espaço, em múltiplos de 4 px */
+  --rb-radius-sm: 4px;
+  --rb-radius-md: 8px;
+  --rb-radius-lg: 24px;
+  --rb-space-1: 4px;
+  --rb-space-2: 8px;
+  --rb-space-3: 16px;
+  --rb-space-4: 24px;
+  --rb-space-5: 40px;
+  --rb-space-6: 64px;
+}
+
+/* Tema escuro pelo sistema. data-theme="light" mantém o claro. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rb-color-bg: #0A1B1F;
+    --rb-color-surface: #12282C;
+    --rb-color-border: #2C4448;
+    --rb-color-border-strong: #6F8789;
+    --rb-color-text: #E6F0F0;
+    --rb-color-text-muted: #A3B8BA;
+    --rb-color-primary: #7CC7CF;
+    --rb-color-primary-hover: #A2DBE1;
+    --rb-color-on-primary: #0A1B1F;
+    --rb-color-secondary: #FFC233;
+    --rb-color-secondary-text: #FFC233;
+    --rb-color-success: #5FD09A;
+    --rb-color-error: #FF8FA0;
+    --rb-color-warning: #FFA95C;
+  }
+}
+
+/* Tema escuro forçado */
+:root[data-theme="dark"] {
+  --rb-color-bg: #0A1B1F;
+  --rb-color-surface: #12282C;
+  --rb-color-border: #2C4448;
+  --rb-color-border-strong: #6F8789;
+  --rb-color-text: #E6F0F0;
+  --rb-color-text-muted: #A3B8BA;
+  --rb-color-primary: #7CC7CF;
+  --rb-color-primary-hover: #A2DBE1;
+  --rb-color-on-primary: #0A1B1F;
+  --rb-color-secondary: #FFC233;
+  --rb-color-secondary-text: #FFC233;
+  --rb-color-success: #5FD09A;
+  --rb-color-error: #FF8FA0;
+  --rb-color-warning: #FFA95C;
+}
