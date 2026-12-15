@@ -1,7 +1,7 @@
 capacity() {
   local disk ram path
   case "$provider" in
-    linux|docker) disk=8; ram=4 ;;
+    native|linux|docker) disk=8; ram=4 ;;
     macos) disk=80; ram=12 ;;
     windows) disk=96; ram=12 ;;
   esac
@@ -17,6 +17,7 @@ prepare() {
   capacity
   case "$provider" in
     linux) start_orb ;;
+    native) native_check ;;
     docker) docker_install ;;
     macos|windows)
       [ "$(uname -m)" = arm64 ] || fail 'Requer Apple Silicon.'
@@ -173,7 +174,7 @@ exclusive() {
   for entry in "$root"/{macos,windows}-*.json; do
     [ -f "$entry" ] || continue
     other=$( (load "$entry"; echo "$provider") )
-    case "$other" in macos) command -v tart >/dev/null || fail 'Tart indisponível.' ;;
+    case "$other" in native) continue ;; macos) command -v tart >/dev/null || fail 'Tart indisponível.' ;;
       windows) command -v utmctl >/dev/null || fail 'UTM indisponível.' ;;
       *) fail 'Inventário inconsistente.' ;;
     esac

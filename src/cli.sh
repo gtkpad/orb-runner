@@ -16,11 +16,13 @@ usage() {
 RunnerBay — runners privados no Mac
   runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
+  runnerbay install dono/repo --os macos --mode native
   runnerbay [register] [dono/repo ... | --todos] [--compartilhar] [--os linux,windows,macos]
   runnerbay [register] --ajustar [--compartilhar] [--os linux]
   runnerbay status [linux|windows|macos] [dono/repo]
   runnerbay start|stop|restart|logs linux|windows|macos [dono/repo]
-Modos: --mode vm (padrão) ou --mode container (Linux ARM64, sem Docker interno).
+Modos: --mode vm (padrão), --mode container (Linux ARM64, sem Docker interno)
+ou --mode native (macOS ARM64, somente código confiável, conta dedicada).
 Use a opção também em status, logs e controle. Em caso de ambiguidade, indique o modo.
 Linux é o padrão. Sem projeto usa o origin do clone. Aceita URLs do GitHub.
 --todos seleciona projetos pessoais privados ativos. Compartilhamento só no Linux
@@ -31,6 +33,7 @@ HELP
 
 doctor() {
   uname -sm
+  if [ "$mode" = native ]; then native_check; capacity; return; fi
   if [ "$mode" = container ]; then docker_check; capacity; return; fi
   sysctl hw.memsize
   df -h "$HOME" "${TMPDIR:-/tmp}"
@@ -80,7 +83,7 @@ main() {
     shift
   done
   mode=${requested:-vm}
-  case "$mode" in vm|container) ;; *) fail 'Modo inválido.';; esac
+  case "$mode" in vm|container|native) ;; *) fail 'Modo inválido.';; esac
   case "$action" in
     status|start|stop|restart|logs)
       [ $((all+shared+patch)) = 0 ] && [ "$count" -le 1 ] || fail 'Informe um único filtro.'
@@ -96,6 +99,9 @@ main() {
     doctor; return
   fi
   [ "$all" = 0 ] || [ "$count" = 0 ] || fail 'Use --todos ou liste projetos.'
+  if [ "$mode" = native ]; then
+    [ "$all" = 0 ] || fail 'Selecione explicitamente os projetos nativos.'
+  fi
   if [ "$mode" != vm ]; then
     [ "$shared" = 0 ] || fail 'Compartilhamento exige --mode vm.'
     [ "$patch" = 0 ] || fail 'Ajuste indisponível para este modo.'
@@ -105,13 +111,19 @@ main() {
     [ $((all+count)) = 0 ] || fail 'Use --ajustar no clone sem listar projetos.'
     python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))'
   fi
-  if [ "$action" = install ]; then
+  if [ "$action:$mode" = install:native ]; then
+    [ "$count" = 1 ] && [ "$systems" = macos ] || fail 'Use install dono/repo --os macos --mode native.'
+  elif [ "$action" = install ]; then
     [[ "$systems" != *,* && $((all+count+patch+shared)) = 0 ]] || fail 'Use install --os SISTEMA.'
   fi
   lock
   command -v jq >/dev/null || { need_brew; brew install jq; }
   authenticate
-  if [ "$action" = install ]; then os=$systems; resolve_provider; prepare; return; fi
+  if [ "$action" = install ]; then
+    os=$systems; resolve_provider; prepare
+    if [ "$mode" = native ]; then metadata "${targets[0]}"; identity; native_install; fi
+    return
+  fi
   select_targets
   errors=0; total=0
   for os in ${systems//,/ }; do

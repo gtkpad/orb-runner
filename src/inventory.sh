@@ -9,6 +9,7 @@ lock() {
 
 resolve_provider() {
   case "$mode:$os" in
+    native:macos) provider=native ;;
     container:linux) provider=docker ;;
     vm:linux|vm:macos|vm:windows) provider=$os ;;
     *) fail "Combinação incompatível: $os / $mode" ;;

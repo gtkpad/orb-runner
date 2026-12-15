@@ -1,0 +1,82 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
+trap 'rm -rf "$tmp"' EXIT
+export HOME=$tmp MOCK=$tmp PATH="$PWD/tests/mocks:$PATH"
+unset GH_TOKEN GITHUB_TOKEN
+source src/cli.sh
+source src/inventory.sh
+source src/github.sh
+source src/runners.sh
+source src/providers/native.sh
+reject() { if bash runnerbay.sh "$@" >"$tmp/out" 2>&1; then exit 1; fi; }
+reject register --os macos --mode native --todos
+reject install --os macos --mode native
+reject register --os windows --mode native a/b
+[ ! -e "$tmp/calls" ]
+
+# Verifica o conteúdo gerado sem chamar sudo ou instalar arquivos no sistema.
+provider_file=src/providers/native.sh
+sed -n "/^set -eu$/,/^ADMIN$/p" "$provider_file" | sed '/^ADMIN$/,$d' | bash -n
+for part in CONTROL CLEAN; do
+  sed -n "/<<'$part'$/,/^$part$/p" "$provider_file" | sed '1d;$d' > "$tmp/$part"
+  bash -n "$tmp/$part"
+done
+for part in PLIST RULES; do
+  sed -n "/<<$part$/,/^$part$/p" "$provider_file" | sed '1d;$d;s/\$base/\/Library\/RunnerBay\/22/g;s/\$unit/org.runnerbay.22/g;s/\$user/rb22/g;s/\$4/501/g;s@\$plist@/Library/LaunchDaemons/org.runnerbay.22.plist@g' > "$tmp/$part"
+done
+/usr/bin/plutil -lint "$tmp/PLIST"
+/usr/sbin/visudo -cf - < "$tmp/RULES"
+work=$tmp/data/runner/_work/b/b
+mkdir -p "$work" "$tmp/outside"
+touch "$work/.dirty" "$tmp/outside/keep"
+ln -s "$tmp/outside" "$work/link"
+GITHUB_REPOSITORY=a/b bash "$tmp/CLEAN"
+[ ! -e "$work/.dirty" ] && [ ! -L "$work/link" ] || exit 1
+rmdir "$work"
+ln -s "$tmp/outside" "$work"
+if GITHUB_REPOSITORY=a/b bash "$tmp/CLEAN"; then exit 1; fi
+[ -f "$tmp/outside/keep" ]
+
+function /usr/bin/id() {
+  case "$*" in '-u rb22') echo 502 ;; '-u') echo 501 ;; '-G rb22') echo "${GROUP_LIST:-20}" ;; *) exit 1;; esac
+}
+function /usr/bin/dscl() { echo 'UniqueID: 502'; }
+repo_id=22
+native_account
+if (GROUP_LIST="20 80"; native_account) 2>"$tmp/rejected"; then exit 1; fi
+grep -q administradora "$tmp/rejected"
+function /bin/launchctl() {
+  if [ -e "$tmp/active" ]; then echo 'state = running'; else echo 'Could not find service'; return 1; fi
+}
+function /usr/bin/sudo() {
+  case "$*" in
+    '-n /bin/launchctl enable system/org.runnerbay.22'|'-n /bin/launchctl disable system/org.runnerbay.22') ;;
+    '-n /bin/launchctl bootstrap system /Library/LaunchDaemons/org.runnerbay.22.plist') touch "$tmp/active" ;;
+    '-n /bin/launchctl bootout system/org.runnerbay.22') rm "$tmp/active" ;;
+    *) exit 1 ;;
+  esac
+}
+native_verify() { native_account; }
+release_for() { version=v1.2.3; sha=sha256:abc; }
+native_control() {
+  case "$1" in
+    configure)
+      [ "$(cat)" = $'a/b\nv1.2.3\nabc\nfake-secret' ] || exit 1
+      rm "$tmp/removed" ;;
+    identity) printf '%s\n' "$NAME" https://github.com/a/b 7 ;;
+    logs) echo logs ;;
+    *) exit 1 ;;
+  esac
+}
+export LABEL=runnerbay-macos-native-arm64 NAME=runnerbay-macos-native-22
+touch "$tmp/removed"
+(main register a/b --os macos --mode native)
+(main register a/b --os macos --mode native)
+(main restart macos --mode native)
+(main logs macos --mode native)
+(main stop macos --mode native)
+[ ! -e "$tmp/active" ]
+echo 'nativo OK'
