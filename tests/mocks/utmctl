@@ -1,0 +1,16 @@
+#!/bin/bash
+echo "utmctl $*" >> "$MOCK/calls"
+case "$1" in
+ list) echo 'UUID Status Name'; echo "abc $(cat "$MOCK/win") runnerbay-windows-22";;
+ start) echo started > "$MOCK/win";;
+ stop) echo stopped > "$MOCK/win";;
+ exec)
+   case "$*" in
+    *--help*) echo '--input';;
+    *runnerbay-owner*) echo repo-22;;
+    *'Test-Path'*) echo True;;
+    *'.runner -Raw'*) echo '{"agentName":"runnerbay-windows-22","gitHubUrl":"https://github.com/a/b","agentId":7}';;
+    *Get-Service*) echo active;;
+    *'.service'*) echo actions.runner.test;;
+   esac;;
+esac

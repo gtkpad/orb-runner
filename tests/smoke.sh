@@ -55,6 +55,15 @@ rm "$tmp/api-error"
 "$cli" register a/b
 "$cli" restart linux
 "$cli" logs linux
+SPACE=2 reject "$cli" install --os macos
+for os in macos; do
+  export LABEL=runnerbay-$os-arm64 NAME=runnerbay-$os-22
+  if [ "$os" = macos ]; then echo running > "$tmp/mac"; else echo started > "$tmp/win"; fi
+  "$cli" register a/b --os "$os"
+  "$cli" status "$os" | grep 'serviço=active'
+  "$cli" restart "$os"
+  "$cli" stop "$os"
+done
 unset NAME LABEL
 export VM=gha-user-1 OWNER=owner-1
 mv "$tmp/.config/runnerbay" "$tmp/previous"

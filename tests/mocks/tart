@@ -1,0 +1,17 @@
+#!/bin/bash
+echo "tart $*" >> "$MOCK/calls"
+case "$1" in
+ --version) echo 2.43.0;;
+ list) printf '[{"Name":"runnerbay-macos-22","State":"%s"}]\n' "$(cat "$MOCK/mac")";;
+ stop) echo stopped > "$MOCK/mac";;
+ run) echo running > "$MOCK/mac"; sleep 4;;
+ exec)
+  case "$*" in
+   *--help*) echo '-i';;
+   *runnerbay-owner*) echo repo-22;;
+   *agentId*) echo 7;;
+   *'state = running'*) echo active;;
+   *'extract Label'*) echo actions.runner.test;;
+   *'echo existing'*) echo existing;;
+  esac;;
+esac
