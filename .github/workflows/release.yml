@@ -1,6 +1,10 @@
-name: Publicar release
+name: Validar e publicar release
 
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -12,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: runnerbay-release
+  group: ${{ github.event_name == 'workflow_dispatch' && 'runnerbay-release' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +25,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Conferir branch
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             echo 'Acione a release na branch main.' >&2
@@ -29,7 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Conferir versão e gerar os artefatos
+      - name: Conferir versão
+        if: github.event_name == 'workflow_dispatch'
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
@@ -37,6 +43,8 @@ jobs:
             echo 'A versão solicitada deve corresponder a VERSION.' >&2
             exit 1
           fi
+      - name: Conferir a geração dos artefatos
+        run: |
           bash build.sh
           git diff --exit-code -- runnerbay.sh install.sh
       - name: Rodar as quatro suítes
@@ -48,6 +56,7 @@ jobs:
           bash tests/native.sh
 
   publicar:
+    if: github.event_name == 'workflow_dispatch'
     needs: validar
     runs-on: [ubuntu-24.04]
     timeout-minutes: 10
