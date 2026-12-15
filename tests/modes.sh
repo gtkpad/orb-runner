@@ -43,5 +43,14 @@ ARCHIVED=true reject "$cli" start linux --mode container
 [ "$(cat "$tmp/state")" = exited ]
 "$cli" start linux --mode container
 "$cli" logs linux --mode container
+entry=$tmp/.config/runnerbay/linux-container-22.json
+jq -e --arg image "$(cat "$tmp/image")" '.image==$image' "$entry" >/dev/null
+jq 'del(.image)' "$entry" > "$tmp/old-entry"
+cp "$tmp/old-entry" "$entry"
+reject "$cli" status linux --mode container
+sed -n 's/^FROM //p' "$tmp/Dockerfile" > "$tmp/image"
+"$cli" status linux --mode container 2>"$tmp/warning"
+grep -q 'imagem original' "$tmp/warning"
+cmp "$entry" "$tmp/old-entry"
 if grep -r 'fake-secret' "$tmp/calls" "$tmp/.config"; then exit 1; fi
 echo 'modos OK'
