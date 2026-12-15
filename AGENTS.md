@@ -25,7 +25,7 @@ Após o build, execute as quatro suítes.
 - `bash tests/modes.sh` simula Docker, coexistência e rejeição de configurações inseguras.
 - `bash tests/native.sh` testa controles simulados, plist, regras de sudo e limpeza do workspace.
 
-Estenda as suítes relevantes com casos positivos e negativos. Para workflows, inclua arquivos com edições locais. Preserve a compatibilidade dos registros antigos e bloqueie operações ambíguas antes de alterar recursos.
+Estenda as suítes relevantes com casos positivos e negativos. Para workflows, inclua arquivos com edições locais. Preserve a compatibilidade dos registros antigos. Cubra mudança de visibilidade, todos os projetos inventariados da máquina compartilhada e falhas de carga do serviço. Bloqueie operações ambíguas antes de alterar recursos.
 
 ## Segurança e entrega
 

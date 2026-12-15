@@ -7,6 +7,13 @@
 5. Para falha do Docker, confira a rede, o Docker Hub e a versão do OrbStack. Para Tart ou UTM, confirme espaço livre, versão, agente e ausência de outra VM RunnerBay não Linux ativa. Consulte os guias específicos.
 6. Se a instalação falhar por SHA-256, baixe os dois arquivos da mesma revisão confiável. Depois de mudanças nas fontes, execute `bash build.sh` e `bash tests/smoke.sh`.
 
+## Falhas de partida e recuperação
+
+- Se o GitHub indicar mudança de proprietário, visibilidade ou estado, confira todos os projetos da máquina antes de ligar. Não edite IDs no inventário para contornar a recusa.
+- Se o Ubuntu estiver ligado com serviço inativo e registro offline, confirme a ausência de jobs e repita `runnerbay register dono/projeto --os linux --mode vm` com a mesma opção de compartilhamento da instalação original. Confira se o ID foi preservado. A unidade de teste do Ubuntu usava `Restart=no`.
+- Se a máquina macOS estiver sem serviço carregado após falha do launchd, use `runnerbay stop macos dono/projeto --mode native` para assegurar a desativação no boot antes de investigar o plist e as permissões.
+- Se o build for interrompido, repita `bash build.sh` e confira os dois arquivos gerados antes de distribuir.
+
 ## Mais de um modo
 
 - **Seleção ambígua** — Consulte `runnerbay status` e repita a operação com `--mode vm`, `--mode container` ou `--mode native`. O filtro de sistema vem imediatamente após o comando.
