@@ -1,0 +1,31 @@
+name: RunnerBay diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        type: choice
+        required: true
+        options: [orbstack, runnerbay-macos-arm64, runnerbay-windows-arm64]
+permissions: {}
+jobs:
+  diagnostic:
+    runs-on: [self-hosted, "${{ inputs.label }}"]
+    timeout-minutes: 3
+    steps:
+      - name: Verify runner
+        shell: bash
+        if: runner.os != 'Windows'
+        run: |
+          uname -sm
+          test "$RUNNER_ARCH" = ARM64
+          case "${{ inputs.label }}" in
+            orbstack) test "$(uname -sm)" = "Linux aarch64" ;;
+            runnerbay-macos-arm64) test "$(uname -sm)" = "Darwin arm64" ;;
+            *) exit 1 ;;
+          esac
+      - name: Verify Windows
+        shell: powershell
+        if: runner.os == 'Windows'
+        run: |
+          if ($env:RUNNER_ARCH -ne 'ARM64' -or '${{ inputs.label }}' -ne 'runnerbay-windows-arm64') { exit 1 }
+          [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
