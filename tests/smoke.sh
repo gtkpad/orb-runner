@@ -13,6 +13,10 @@ cp -R build.sh src install.sh "$tmp/build/"
 bash "$tmp/build/build.sh"
 cmp runnerbay.sh "$tmp/build/runnerbay.sh"
 cmp install.sh "$tmp/build/install.sh"
+printf '\nif broken; then\n' >> "$tmp/build/src/cli.sh"
+if bash "$tmp/build/build.sh" >"$tmp/out" 2>&1; then exit 1; fi
+cmp runnerbay.sh "$tmp/build/runnerbay.sh"
+cmp install.sh "$tmp/build/install.sh"
 bash install.sh
 bash install.sh
 [ "$(grep -c '>>> runnerbay PATH' "$HOME/.zshrc")" = 1 ]
