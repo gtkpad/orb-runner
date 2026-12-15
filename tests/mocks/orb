@@ -8,7 +8,13 @@ case "$*" in
  'start '*) echo running > "$MOCK/power";;
  *'cat /etc/orb-actions-owner') echo "${OWNER:-repo-22}";;
  *'dpkg --print-architecture') echo arm64;;
- *'bash -s -- gha22'*) cat >/dev/null; echo registered;;
+ *'bash -s -- gha22'*)
+   script=$(cat)
+   if [[ "$script" = *'systemctl enable --now'* ]]; then
+     printf '%s\n' "$script" > "$MOCK/service.sh"
+     bash -n "$MOCK/service.sh" || exit 1
+     [ "${RELOAD_FAILURE:-0}" = 0 ] || exit 1
+   else echo registered; fi ;;
  *'bash -s'*) cat >/dev/null;;
  *'jq '*) echo 7;;
  *'cat '*.service|*'list-unit-files'*) echo actions.runner.b.service;;

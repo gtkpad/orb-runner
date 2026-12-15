@@ -39,6 +39,10 @@ echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh
 "$cli" register a/b | grep '1 de 1'
+for setting in Restart=always RestartSec=5 KillMode=control-group StartLimitIntervalSec=120 StartLimitBurst=5; do
+  grep -Fxq "$setting" "$tmp/service.sh"
+done
+RELOAD_FAILURE=1 reject "$cli" register a/b
 entry=$tmp/.config/runnerbay/linux-22.json
 jq -e '.mode=="vm"' "$entry" >/dev/null
 jq 'del(.mode)' "$entry" > "$tmp/legacy"

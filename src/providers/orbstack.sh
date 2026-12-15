@@ -148,6 +148,27 @@ cd "$2"
 if [ ! -s .service ]; then ./svc.sh install "$1"; fi
 unit=$(cat .service)
 [[ "$unit" =~ ^actions\.runner\.[a-zA-Z0-9_.-]+\.service$ ]]
+[ "$(systemctl show "$unit" -p User --value)" = "$1" ]
+[ "$(systemctl show "$unit" -p WorkingDirectory --value)" = "$2" ]
+dropin=/etc/systemd/system/$unit.d
+install -d -m 0755 "$dropin"
+tmp=$(mktemp "$dropin/.runnerbay.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp" <<'POLICY'
+[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Restart=always
+RestartSec=5
+KillMode=control-group
+POLICY
+chmod 0644 "$tmp"
+mv -f "$tmp" "$dropin/runnerbay-recovery.conf"
+systemctl daemon-reload
+[ "$(systemctl show "$unit" -p Restart --value)" = always ]
+[ "$(systemctl show "$unit" -p KillMode --value)" = control-group ]
 systemctl enable --now "$unit"
 systemctl is-active --quiet "$unit"
 LINUX
