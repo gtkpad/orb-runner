@@ -32,7 +32,7 @@ export PATH="$HOME/.local/bin:$PATH"
 runnerbay --help
 ```
 
-O comando antigo `orb-runner` continua disponível e aponta para `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
+Atualize scripts que chamavam `orb-runner` para usar `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
 
 ## Interface unificada
 
@@ -157,9 +157,9 @@ Repita a instalação para atualizar a CLI. O instalador baixa ou copia o arquiv
 O comando abaixo remove a CLI local.
 
 ```bash
-rm -f "$HOME/.local/bin/runnerbay" "$HOME/.local/bin/orb-runner"
+rm -f "$HOME/.local/bin/runnerbay"
 ```
 
-Se desejar, remova o bloco entre `# >>> orb-runner PATH >>>` e `# <<< orb-runner PATH <<<` do perfil do shell. Mantenha-o se outras ferramentas usarem esse diretório.
+Se desejar, remova o bloco entre `# >>> runnerbay PATH >>>` e `# <<< runnerbay PATH <<<` do perfil do shell. Mantenha-o se outras ferramentas usarem esse diretório.
 
 A remoção da CLI mantém as máquinas e os serviços em execução. Para desativar um runner, abra **Settings → Actions → Runners** no repositório e siga as [instruções de remoção do GitHub](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners). Antes de parar ou excluir uma máquina compartilhada, verifique os outros projetos que dependem dela.

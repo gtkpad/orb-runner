@@ -42,14 +42,9 @@ install_cli() {
   bin=$HOME/.local/bin
   dest=$bin/runnerbay
   mkdir -p "$bin"
-  local alias_path=$bin/orb-runner target
-  for target in "$dest" "$alias_path"; do
-    if [ -L "$target" ]; then
-      [ "$target" = "$alias_path" ] && [ "$(readlink "$target")" = runnerbay ] || fail "Link inesperado: $target"
-    elif [ -e "$target" ]; then
-      [ -f "$target" ] && grep -Eq '^# (GitHub Actions no OrbStack|RunnerBay CLI)\.' "$target" || fail "Destino ocupado: $target"
-    fi
-  done
+  if [ -L "$dest" ] || { [ -e "$dest" ] && { [ ! -f "$dest" ] || ! grep -Fq '# RunnerBay CLI.' "$dest"; }; }; then
+    fail "Destino ocupado: $dest"
+  fi
 
   temp=$(mktemp "$bin/.runnerbay.XXXXXXXX")
   # temp permanece disponível para a limpeza se o download falhar.
@@ -86,28 +81,24 @@ install_cli() {
           fi ;;
       esac
       if [ -n "$profile" ]; then
-        if [ ! -f "$profile" ] || ! grep -Fqx '# >>> orb-runner PATH >>>' "$profile"; then
+        if [ ! -f "$profile" ] || ! grep -Eq '^# >>> (orb-runner|runnerbay) PATH >>>$' "$profile"; then
           update_path=yes
         fi
       fi ;;
   esac
 
   mv -f "$temp" "$dest"
-  if [ ! -L "$alias_path" ]; then
-    ln -s runnerbay "$temp"
-    mv -f "$temp" "$alias_path"
-  fi
   trap - EXIT
   printf 'Comando instalado em %s\n' "$dest"
   if [ "$update_path" = yes ]; then
     cat >> "$profile" <<'PROFILE'
 
-# >>> orb-runner PATH >>>
+# >>> runnerbay PATH >>>
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
-# <<< orb-runner PATH <<<
+# <<< runnerbay PATH <<<
 PROFILE
     printf 'PATH configurado em %s para novas sessões.\n' "$profile"
   fi

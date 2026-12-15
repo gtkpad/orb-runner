@@ -15,8 +15,9 @@ cmp runnerbay.sh "$tmp/build/runnerbay.sh"
 cmp install.sh "$tmp/build/install.sh"
 bash install.sh
 bash install.sh
-[ "$(grep -c '>>> orb-runner PATH' "$HOME/.zshrc")" = 1 ]
-cli=$HOME/.local/bin/orb-runner
+[ "$(grep -c '>>> runnerbay PATH' "$HOME/.zshrc")" = 1 ]
+[ ! -e "$HOME/.local/bin/orb-runner" ] && [ ! -L "$HOME/.local/bin/orb-runner" ] || exit 1
+cli=$HOME/.local/bin/runnerbay
 "$cli" --help | grep -q -- --todos
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "unexpected success $*"; exit 1; fi; }
 reject "$cli" --todos a/b
@@ -30,7 +31,6 @@ cmp "$cli" runnerbay.sh
 echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh
-cli=$HOME/.local/bin/runnerbay
 "$cli" register a/b | grep '1 de 1'
 reject "$cli" --compartilhar a/b
 reject "$cli" register a/b a/public
