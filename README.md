@@ -4,7 +4,7 @@ Gerencie runners privados do GitHub Actions pelo Terminal do Mac. Use máquinas 
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
-**Estado** — Ubuntu ARM64 no modo tradicional foi validado com job real e reinício. Os modos container e nativo estão em validação. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
+**Estado da validação** — Ubuntu ARM64 tradicional e [Linux em container](docs/container.md#validação-em-apple-silicon) executaram jobs reais. No container, três execuções confirmaram a limpeza entre jobs e a retomada após reiniciar o container. O [macOS nativo](docs/macos.md#macos-nativo) ainda precisa de um job real com a conta dedicada. Tart e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md) e [diagnóstico](docs/troubleshooting.md).
 
 ## Instalação
 
@@ -24,7 +24,7 @@ curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/SHA/install.sh" |
 
 ### Instalação a partir de um clone ou ZIP
 
-Abra a pasta que contém `install.sh` e `runnerbay.sh` e execute os comandos abaixo. Esse método funciona também com um clone privado.
+Abra a pasta que contém `install.sh` e `runnerbay.sh` e execute os comandos abaixo. Esse método funciona também com um clone privado. Use a instalação local para testar recursos que ainda não chegaram à branch publicada.
 
 ```bash
 bash install.sh
@@ -44,10 +44,11 @@ Atualize scripts que chamavam `orb-runner` para usar `runnerbay`. No clone, use 
 | macOS com Tart | `--os macos --mode vm` | `runnerbay-macos-arm64` |
 | Windows com UTM | `--os windows --mode vm` | `runnerbay-windows-arm64` |
 
-O registro usa `vm` por padrão. Para escolher outro modo em um Mac Apple Silicon, execute uma das sequências abaixo.
+O registro usa `vm` por padrão. Em um Mac Apple Silicon, escolha uma das sequências abaixo. Substitua `dono/projeto` por um repositório privado ativo. A CLI rejeita repositórios públicos, inclusive o próprio RunnerBay.
 
 ```bash
-# Linux simples
+# Linux simples. O install prepara o OrbStack antes do diagnóstico.
+runnerbay install --os linux --mode container
 runnerbay doctor --os linux --mode container
 runnerbay register dono/projeto --os linux --mode container
 

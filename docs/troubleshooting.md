@@ -3,7 +3,7 @@
 1. Execute `runnerbay doctor`. Confira arquitetura, capacidade, ferramentas e conta. `install --os SISTEMA` pode instalar dependências via Homebrew e pedir autorização no navegador do Mac.
 2. Execute `runnerbay status`. Máquina, serviço, conexão no GitHub e job são sinais independentes. Com a máquina parada o serviço fica desconhecido. `job=true` bloqueia parada e reinício. Se houver erro de acesso, confira `gh auth status` e a administração do repositório.
 3. Use `runnerbay logs linux dono/projeto`, substituindo o sistema quando necessário. Logs de jobs podem conter dados privados. Revise antes de compartilhar.
-4. Se o inventário estiver vazio, repita o registro original com o mesmo modo. Em conflito, compare o ID no GitHub, a VM e a entrada JSON. Não apague o inventário para forçar substituição. Para unidade desconhecida numa máquina compartilhada, registre novamente cada projeto legítimo antes de parar.
+4. Se o inventário estiver vazio, confira primeiro se o recurso já existe. No Ubuntu tradicional, repita o registro original com o mesmo modo. Para container ou serviço nativo existente sem inventário, preserve a configuração e investigue a divergência antes de tentar registrar novamente. Em conflito, compare o ID no GitHub, a VM e a entrada JSON. Não apague o inventário para forçar substituição. Para unidade desconhecida numa máquina compartilhada, registre novamente cada projeto legítimo antes de parar.
 5. Para falha do Docker, confira a rede, o Docker Hub e a versão do OrbStack. Para Tart ou UTM, confirme espaço livre, versão, agente e ausência de outra VM RunnerBay não Linux ativa. Consulte os guias específicos.
 6. Se a instalação falhar por SHA-256, baixe os dois arquivos da mesma revisão confiável. Depois de mudanças nas fontes, execute `bash build.sh` e `bash tests/smoke.sh`.
 
@@ -17,7 +17,17 @@
 
 ## Validação antes de adotar
 
-Execute `bash build.sh`, `bash tests/smoke.sh`, `bash tests/workflows.sh`, `bash tests/modes.sh` e `bash tests/native.sh`. As suítes usam ambientes temporários e simulações. A suíte nativa valida também o plist, a sintaxe das regras do sudo e a limpeza do checkout.
+Na raiz do checkout, execute os comandos abaixo.
+
+```bash
+bash build.sh
+bash tests/smoke.sh
+bash tests/workflows.sh
+bash tests/modes.sh
+bash tests/native.sh
+```
+
+A suíte smoke também chama a de workflows. É possível executar esta última separadamente para diagnosticar problemas no YAML. As suítes usam ambientes temporários e simulações. A suíte nativa valida também o plist, a sintaxe das regras do sudo e a limpeza do checkout.
 
 Em um projeto privado de teste, registre os modos escolhidos e dispare um job manual por etiqueta. Confira o usuário, a arquitetura e a ausência de acesso a um arquivo de teste privado do operador. No container confirme a ausência de `/var/run/docker.sock`. Teste a recusa de parada com job ocupado, o mesmo ID após novo registro, parada manual, reinício do Mac e convivência com as VMs. Suspenda novos disparos antes de qualquer parada planejada.
 

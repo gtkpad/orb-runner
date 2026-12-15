@@ -1,4 +1,8 @@
-# macOS ARM64 com Tart
+# macOS ARM64
+
+Use `--mode vm` para executar em uma VM Tart ou [`--mode native`](#macos-nativo) para usar uma conta dedicada no Mac físico. O registro sem modo seleciona Tart.
+
+## Tart
 
 Experimental. Requer Apple Silicon, macOS 14+, Tart 2.43 com `exec -i`, 12 GiB de RAM e 80 GiB livres. O manifesto conferido da [imagem base Cirrus Labs](https://github.com/cirruslabs/macos-image-templates) declara 50 GB de disco descompactado e cerca de 25,5 GB de camadas. O digest está fixado em `src/providers/tart.sh`. A clonagem desativa a limpeza automática do Tart.
 
@@ -38,3 +42,9 @@ A preparação grava controles do root em `/Library/RunnerBay/ID`, um serviço `
 O serviço começa desabilitado. O registro verifica a distribuição oficial por SHA-256, configura o runner em `data/runner` e habilita o LaunchDaemon. A parada manual desabilita a carga no boot. O log fica em `data/service.log`. O hook limpa a pasta padrão do checkout antes de cada job. Caches e outros arquivos persistem. O ambiente usa ferramentas do sistema sem carregar o perfil de shell pessoal. Sessão gráfica, simuladores e assinatura não foram qualificados.
 
 O isolamento por conta ainda permite acesso à rede e a arquivos legíveis por outros usuários. Verifique as permissões dos seus diretórios. Antes de excluir contas ou reutilizar UIDs, pare o serviço, remova o registro no GitHub e solicite a remoção administrativa das regras, do plist e dos controles após preservar os dados necessários. A remoção da CLI deixa esses recursos instalados.
+
+### Validação sem privilégios administrativos
+
+Em 15/12/2026, no macOS 27.0.1 ARM64, o diagnóstico nativo passou e a verificação de conta recusou um usuário inexistente. O arquivo oficial `osx-arm64` 2.339.0 passou na conferência SHA-256 e o listener respondeu a `--version` em diretório temporário.
+
+A suíte local validou exemplos gerados de plist e sudoers com `plutil` e `visudo`, testou a limpeza com links simbólicos e simulou o ciclo de controle. Permanecem pendentes a instalação administrativa, a aplicação das permissões entre contas, um job real e a recuperação após reiniciar o Mac.

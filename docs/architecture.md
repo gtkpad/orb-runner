@@ -16,6 +16,16 @@ Entradas antigas `SISTEMA-ID.json` sem `mode` representam `vm`. A leitura preser
 
 O nome remoto dos novos modos é `runnerbay-SISTEMA-MODO-ID`. Os registros usam `--no-default-labels` e uma etiqueta específica por sistema, modo e arquitetura. Uma etiqueta adicional bloqueia a reconciliação. Quem pode alterar workflows pode selecionar a etiqueta. Revise permissões, eventos e código de terceiros.
 
+## Validação dos provedores
+
+| Sistema e modo | Ambiente | Evidência disponível |
+| --- | --- | --- |
+| Linux `vm` | Ubuntu no OrbStack | Job ARM64 e reinício em validação anterior. Regressão local com mocks. |
+| Linux `container` | Docker do OrbStack | [Três jobs ARM64](container.md#validação-em-apple-silicon), repetição de registro, recusa de parada durante job e retomada. |
+| macOS `native` | Conta padrão e LaunchDaemon | [Binário e arquivos de configuração](macos.md#macos-nativo) verificados. Operação do serviço simulada. |
+| macOS `vm` | Tart | Operações simuladas. Falta executar o ciclo completo em VM. |
+| Windows `vm` | UTM | Operações simuladas e XML validado. Falta qualificar instalação e job na VM. |
+
 ## Compatibilidade e limites
 
 O Ubuntu tradicional conserva `gha-repo-ID` ou `gha-user-OWNER`, `/etc/orb-actions-owner`, `/var/lib/orb-actions-ready-v1`, `ghaID`, `/home/ghaID/actions-runner`, `orb-ID`, etiqueta `orbstack` e unidades do systemd. Uma lista vazia confirmada difere de falha de consulta. Com identidade local comprovada e registro remoto ausente, a CLI para a unidade, guarda a configuração anterior em `.previous.*` no convidado e registra sem `--replace`. Um ID conflitante bloqueia a operação.

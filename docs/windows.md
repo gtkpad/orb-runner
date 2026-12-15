@@ -1,5 +1,7 @@
 # Windows ARM64 com UTM
 
+O Windows usa `--mode vm` por padrão. A CLI rejeita `--mode native` e `--mode container` para esse sistema.
+
 Experimental. Requer Apple Silicon, UTM com AppleScript e `utmctl exec --input`, 12 GiB de RAM e 96 GiB livres. Use [Windows 11 ARM64 oficial](https://www.microsoft.com/software-download/windows11arm64) em inglês com edição Pro, licença válida e o executável `utm-guest-tools.exe` da mídia oficial do UTM. Confira previamente a procedência e os hashes. O aceite é explícito e não ativa o Windows. Não informe uma chave na linha de comando.
 
 ```bash
