@@ -48,7 +48,7 @@ Em 15/12/2026, o Trivy 0.76.2 verificou o manifesto Linux ARM64 fixado no proved
 
 O resultado identifica componentes presentes. A análise não determinou quais falhas podem ser acionadas por um job. O bloqueio do socket Docker e da elevação de privilégios limita o acesso ao hospedeiro. A imagem continua exigindo código confiável. Na atualização do runner, confira novamente o manifesto ARM64, repita a varredura e valide o novo digest em um projeto de teste antes da adoção. Não substitua o digest de uma instalação existente sem planejar a transição do registro.
 
-A imagem local construída pela CLI em 15/12/2026, ID `sha256:d6173930702bd4bef8c11deff092e89db88100f18e5eac2bb449ec73b592c0d8`, foi analisada separadamente pelo Trivy. Foram nove alvos examinados, sem ocorrência alta ou crítica nesse recorte. O resultado vale para essa imagem e base de dados. A imagem original continua com os achados acima. O job real verificou a ausência das ferramentas removidas e executou Python, TypeScript e .NET.
+A imagem local construída pela CLI em 15/12/2026, ID `sha256:d6173930702bd4bef8c11deff092e89db88100f18e5eac2bb449ec73b592c0d8`, foi analisada separadamente pelo Trivy. Com a base de 15/12, foram nove alvos examinados, sem ocorrência alta ou crítica nesse recorte. O resultado vale para essa imagem e base de dados. A imagem original continua com os achados acima. O job real verificou a ausência das ferramentas removidas e executou Python, TypeScript e .NET. O mesmo workflow passou após o reinício do OrbStack e o registro repetido preservou o ID da instância.
 
 Para verificar uma instalação, substitua `ID` pelo ID numérico do repositório e confira se a imagem corresponde ao registro local.
 
