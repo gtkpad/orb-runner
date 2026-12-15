@@ -1,34 +1,58 @@
-# orb-runner
+# RunnerBay
 
 Execute jobs do GitHub Actions no Mac usando máquinas Ubuntu do OrbStack. A instalação e o gerenciamento inicial acontecem pelo Terminal do macOS, sem abrir uma sessão no Linux.
 
 Em contas pessoais, cada repositório recebe seu próprio runner. Você pode usar uma máquina por projeto ou compartilhar uma entre projetos de confiança do mesmo proprietário.
 
+**Estado** — Linux ARM64 validado com job real e reinício. [macOS com Tart](docs/macos.md) e [Windows com UTM](docs/windows.md) são experimentais. Consulte [arquitetura](docs/architecture.md), [diagnóstico](docs/troubleshooting.md) e [evidências](HANDOFF.md).
+
 ## Instalação
 
-Use um Mac Intel ou Apple Silicon com Bash e curl. No Terminal do Mac, execute este comando para instalar a CLI do repositório público `gtkpad/orb-runner`:
+Use um Mac Intel ou Apple Silicon com Bash e curl. Neste checkout, execute **`bash install.sh`**. A distribuição remota abaixo exige que a revisão RunnerBay esteja publicada em main. Até lá, main entrega a versão anterior do repositório público `gtkpad/runnerbay`:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/main/install.sh" | bash
 ```
 
-O instalador copia a ferramenta para `~/.local/bin/orb-runner` sem `sudo` e configura o `PATH` para novas sessões do zsh ou Bash. Abra uma nova janela do Terminal para usar `orb-runner`; se quiser usá-lo imediatamente na sessão atual, execute `export PATH="$HOME/.local/bin:$PATH"`. Em outros shells, inclua o diretório no arquivo de inicialização correspondente.
+O instalador copia a ferramenta para `~/.local/bin/runnerbay` sem `sudo` e configura o `PATH` para novas sessões do zsh ou Bash. Abra uma nova janela do Terminal para usar `runnerbay`; se quiser usá-lo imediatamente na sessão atual, execute `export PATH="$HOME/.local/bin:$PATH"`. Em outros shells, inclua o diretório no arquivo de inicialização correspondente.
 
 **Instalar a CLI não cria máquinas, não registra runners e não altera workflows.** Antes de executar código remoto, confira o repositório de origem. Para fixar uma versão, substitua `SHA` pelo hash do commit nas duas posições:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/gtkpad/orb-runner/SHA/install.sh" | bash -s -- gtkpad/orb-runner SHA
+curl -fsSL "https://raw.githubusercontent.com/gtkpad/runnerbay/SHA/install.sh" | bash -s -- gtkpad/runnerbay SHA
 ```
 
 ### Instalação a partir de um clone ou ZIP
 
-Abra a pasta que contém `install.sh` e `orb-runner.sh` e execute os comandos abaixo. Esse método funciona também com um clone privado.
+Abra a pasta que contém `install.sh` e `runnerbay.sh` e execute os comandos abaixo. Esse método funciona também com um clone privado.
 
 ```bash
 bash install.sh
 export PATH="$HOME/.local/bin:$PATH"
-orb-runner --help
+runnerbay --help
 ```
+
+O comando antigo `orb-runner` continua disponível e aponta para `runnerbay`. No clone, use `bash runnerbay.sh`. A instalação confere o SHA-256 embutido no instalador e a sintaxe do Bash. Use os dois arquivos da mesma revisão.
+
+## Interface unificada
+
+```bash
+runnerbay doctor
+runnerbay install --os linux
+runnerbay install --os windows
+runnerbay install --os macos
+runnerbay register dono/projeto --os linux,windows,macos
+runnerbay register --todos --compartilhar
+runnerbay status
+runnerbay start windows dono/projeto
+runnerbay stop windows dono/projeto
+runnerbay restart macos dono/projeto
+runnerbay logs linux dono/projeto
+```
+
+`install` prepara ferramentas e autenticação. `register` provisiona e registra. A lista de sistemas é processada em ordem, com resultado parcial e saída de erro se algum destino falhar. Apenas uma VM RunnerBay Windows ou macOS pode ficar ativa. Pare a primeira antes de registrar a segunda. Linux pode continuar ativo. Sem filtro, os comandos operacionais abrangem as máquinas inventariadas do sistema escolhido. Um filtro de projeto ainda afeta a máquina compartilhada inteira.
+
+`status` e `logs` não instalam dependências nem ligam VMs. Para incluir uma instalação Linux anterior no inventário, repita o comando de registro no modo original. Nenhuma migração automática acontece.
 
 ## Primeira execução
 
@@ -39,13 +63,13 @@ Use uma conta que possa administrar os runners dos repositórios privados escolh
 Para começar com um único projeto, execute dentro do clone com `origin` apontando para o GitHub.
 
 ```bash
-orb-runner
+runnerbay
 ```
 
 Ou informe um repositório diretamente, a partir de qualquer pasta.
 
 ```bash
-orb-runner SEU_USUARIO/minha-api
+runnerbay SEU_USUARIO/minha-api
 ```
 
 A ferramenta cria uma máquina isolada do OrbStack com Ubuntu 24.04, instala o Docker e as ferramentas básicas, testa um container e baixa o runner oficial para a arquitetura Linux detectada. Ela verifica o SHA-256, solicita um token de registro temporário via `gh`, inicia o serviço com systemd e consulta o GitHub até confirmar o estado `online`.
@@ -54,13 +78,13 @@ A ferramenta cria uma máquina isolada do OrbStack com Ubuntu 24.04, instala o D
 
 | Comando | Resultado |
 | --- | --- |
-| `orb-runner --compartilhar SEU_USUARIO/api SEU_USUARIO/web` | Dois serviços em uma máquina do mesmo proprietário |
-| `orb-runner --todos --compartilhar` | Um runner por repositório pessoal privado ativo e acessível, na mesma máquina |
-| `orb-runner --todos` | Uma máquina por repositório pessoal privado ativo e acessível |
-| `orb-runner --compartilhar --ajustar` | Configura o projeto da pasta atual na máquina compartilhada e ajusta os workflows compatíveis |
-| `orb-runner --help` | Exibe todas as opções |
+| `runnerbay --compartilhar SEU_USUARIO/api SEU_USUARIO/web` | Dois serviços em uma máquina do mesmo proprietário |
+| `runnerbay --todos --compartilhar` | Um runner por repositório pessoal privado ativo e acessível, na mesma máquina |
+| `runnerbay --todos` | Uma máquina por repositório pessoal privado ativo e acessível |
+| `runnerbay --compartilhar --ajustar` | Configura o projeto da pasta atual na máquina compartilhada e ajusta os workflows compatíveis |
+| `runnerbay --help` | Exibe todas as opções |
 
-Execute novamente o mesmo comando para incluir novos projetos. Mantenha a escolha de `--compartilhar` ao repetir a instalação. Alternar o modo não migra registros existentes e pode gerar conflito de nomes. O modo `--todos` não inclui projetos de organizações nem acompanha automaticamente repositórios futuros.
+Execute novamente o mesmo comando para incluir novos projetos. Mantenha a escolha de `--compartilhar` ao repetir a instalação. Alternar o modo não migra registros existentes e é bloqueado se houver conflito. O modo `--todos` não inclui projetos de organizações nem acompanha automaticamente repositórios futuros.
 
 ### Dependências e isolamento
 
@@ -80,12 +104,12 @@ Para automatizar a troca no clone atual, rode o comando correspondente ao modo e
 
 ```bash
 # Máquina compartilhada
-orb-runner --compartilhar --ajustar
+runnerbay --compartilhar --ajustar
 ```
 
 ```bash
 # Ou, para uma máquina exclusiva do projeto
-orb-runner --ajustar
+runnerbay --ajustar
 ```
 
 A opção `--ajustar` requer Python 3.8+ no Mac. Ela procura campos `runs-on` simples com `ubuntu-latest` ou `ubuntu-24.04` em arquivos versionados e sem alterações locais em `.github/workflows/`. Ela preserva matrizes, outros sistemas e seleções dinâmicas. Revise os jobs que ficaram de fora. Esse recurso funciona em um clone por vez.
@@ -108,14 +132,17 @@ gh variable set USE_GITHUB_RUNNER --body true
 gh variable set USE_GITHUB_RUNNER --body false
 ```
 
+Para os outros sistemas, use `runnerbay register --os macos --ajustar` ou `runnerbay register --os windows --ajustar` no clone. As etiquetas são `runnerbay-macos-arm64` e `runnerbay-windows-arm64`. Revise dependências e binários x64 antes da troca para ARM64. O ajuste aceita macos-latest, macos-14, macos-15, windows-latest, windows-2022 e windows-2025. Jobs com `container` ou `services` só são ajustados no Linux. Seleções com estratégia, chamadas reutilizáveis e expressões ficam para revisão.
+
 ## Operação e diagnóstico
 
-O Mac precisa estar acordado e a máquina deve estar em execução para receber jobs. A CLI exibe o nome da máquina, o link para os runners e o comando de logs ao concluir o registro.
+O Mac precisa estar acordado e a máquina deve estar em execução para receber jobs. Use o nome e o ID apresentados após o registro para conferir o destino no GitHub.
 
 ```bash
-orb list
-# Para iniciar, use orb start NOME_DA_MAQUINA
-# Para parar, use orb stop NOME_DA_MAQUINA
+runnerbay status linux
+runnerbay logs linux dono/projeto
+runnerbay stop linux dono/projeto
+runnerbay start linux dono/projeto
 ```
 
 - **Comando não encontrado** — Abra outra janela do Terminal ou execute `export PATH="$HOME/.local/bin:$PATH"`.
@@ -130,7 +157,7 @@ Repita a instalação para atualizar a CLI. O instalador baixa ou copia o arquiv
 O comando abaixo remove a CLI local.
 
 ```bash
-rm -f "$HOME/.local/bin/orb-runner"
+rm -f "$HOME/.local/bin/runnerbay" "$HOME/.local/bin/orb-runner"
 ```
 
 Se desejar, remova o bloco entre `# >>> orb-runner PATH >>>` e `# <<< orb-runner PATH <<<` do perfil do shell. Mantenha-o se outras ferramentas usarem esse diretório.
