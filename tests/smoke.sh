@@ -13,6 +13,9 @@ cp -R build.sh src install.sh "$tmp/build/"
 bash "$tmp/build/build.sh"
 cmp runnerbay.sh "$tmp/build/runnerbay.sh"
 cmp install.sh "$tmp/build/install.sh"
+cp -R "$tmp/build" "$tmp/updated"
+echo 'Nova versão' >> "$tmp/updated/src/SKILL.md"
+bash "$tmp/updated/build.sh"
 printf '\nif broken; then\n' >> "$tmp/build/src/cli.sh"
 if bash "$tmp/build/build.sh" >"$tmp/out" 2>&1; then exit 1; fi
 cmp runnerbay.sh "$tmp/build/runnerbay.sh"
@@ -23,6 +26,7 @@ bash install.sh
 [ ! -e "$HOME/.local/bin/orb-runner" ] && [ ! -L "$HOME/.local/bin/orb-runner" ] || exit 1
 cli=$HOME/.local/bin/runnerbay
 "$cli" --help | grep -q -- --todos
+"$cli" --help | grep -q 'runnerbay skill'
 reject() { if "$@" >"$tmp/out" 2>&1; then echo "unexpected success $*"; exit 1; fi; }
 reject "$cli" --todos a/b
 reject "$cli" --ajustar a/b
@@ -35,6 +39,99 @@ reject "$cli" a/public
 grep -q 'gha-repo-22' "$tmp/calls"
 grep -q '/home/gha22/actions-runner' "$tmp/calls"
 cmp "$cli" runnerbay.sh
+# A skill não consulta provedores nem depende do checkout para exibir o guia.
+cp "$tmp/calls" "$tmp/before"
+cp "$tmp/.config/runnerbay/linux-22.json" "$tmp/inventory"
+(
+  cd "$tmp"
+  [ ! -e .agents ] && [ ! -e .claude ] || exit 1
+  "$cli" skill > guide
+  "$cli" skill --help | grep -q -- --uninstall
+  "$cli" skill --status | grep 'fora de um repositório'
+  reject "$cli" skill --install
+  reject "$cli" skill --uninstall
+  reject "$cli" skill --install --local
+  reject "$cli" skill --uninstall --local
+  reject "$cli" skill --install --global --local
+  reject "$cli" skill --install --global --uninstall
+  reject "$cli" skill --install --global --target ../out
+  reject "$cli" skill --install --global --target
+  reject "$cli" skill --install --global --target agents --target claude
+  reject "$cli" skill --status --global
+  reject "$cli" skill --todos
+  [ ! -e .agents ] && [ ! -e .claude ] || exit 1
+  git init -q $'nome\n'
+  (cd $'nome\n'; "$cli" skill --install --local --target claude)
+  [ -f $'nome\n/.claude/skills/runnerbay/SKILL.md' ]
+  a=.agents/skills/runnerbay/SKILL.md
+  c=.claude/skills/runnerbay/SKILL.md
+  "$cli" skill --install --global --target agents
+  [ -f "$a" ] && [ ! -L "$a" ] && [ ! -e "$c" ] || exit 1
+  grep -Fxq 'name: runnerbay' "$a"
+  ln "$a" first
+  "$cli" skill --global --install
+  [ "$a" -ef first ] && [ ! "$a" -ef "$c" ] || exit 1
+  cmp "$a" "$c"
+  "$cli" skill --uninstall --target claude --global
+  [ ! -e "$c" ] && [ -f "$a" ] || exit 1
+
+  git init -q "meu projeto"
+  cd "meu projeto"
+  mkdir sub
+  for f in AGENTS.md CLAUDE.md .gitignore; do echo original > "$f"; done
+  (cd sub; "$cli" skill --install --local --target all)
+  [ ! -e sub/.agents ] && [ ! -e sub/.claude ] || exit 1
+  cmp "$a" "$HOME/$a"
+  cmp "$a" "$c"
+  (cd sub; "$cli" skill --status) > "$tmp/status"
+  [ "$(grep -c ': instalada$' "$tmp/status")" = 3 ]
+  "$cli" skill --uninstall --local
+  "$cli" skill --uninstall --local
+  [ ! -e "$a" ] && [ ! -e "$c" ] || exit 1
+  mkdir -p "${c%/*}"
+  echo externo > "$c"
+  reject "$cli" skill --install --local
+  [ ! -e "$a" ] && [ "$(cat "$c")" = externo ] || exit 1
+  reject "$cli" skill --uninstall --local
+  rm "$c"
+  ln -s "$HOME/$a" "$c"
+  reject "$cli" skill --install --local
+  reject "$cli" skill --uninstall --local
+  [ -L "$c" ] && [ ! -e "$a" ] || exit 1
+  rm "$c"
+  rmdir "${c%/*}"
+  ln -s "$tmp/ausente" "${c%/*}"
+  reject "$cli" skill --install --local
+  rm "${c%/*}"
+  mv .claude "$tmp/externo"
+  ln -s "$tmp/externo" .claude
+  reject "$cli" skill --install --local
+  [ ! -e "$a" ] && [ ! -e "$c" ] || exit 1
+  rm .claude
+
+  "$cli" skill --install --local
+  sed '1s/^/Alterado /' "$c" > "$tmp/edited"
+  cp "$tmp/edited" "$c"
+  "$cli" skill --status | grep 'conflito'
+  reject "$cli" skill --uninstall --local
+  reject "$tmp/updated/runnerbay.sh" skill --install --local
+  cmp "$c" "$tmp/edited"
+  cmp "$a" "$HOME/$a"
+  "$tmp/updated/runnerbay.sh" skill --status --target agents | grep 'desatualizada'
+  "$tmp/updated/runnerbay.sh" skill --install --local --target agents | grep 'Atualizada'
+  grep -Fxq 'Nova versão' "$a"
+  touch "${a%/*}/extra"
+  "$cli" skill --uninstall --local --target agents
+  [ -f "${a%/*}/extra" ] && [ ! -e "$a" ] || exit 1
+  cmp "$c" "$tmp/edited"
+  for f in AGENTS.md CLAUDE.md .gitignore; do [ "$(cat "$f")" = original ]; done
+  "$cli" skill --uninstall --global
+  [ ! -e "$HOME/$a" ] && [ ! -e "$HOME/$c" ] || exit 1
+)
+cmp src/guide.md "$tmp/guide"
+cmp "$tmp/calls" "$tmp/before"
+cmp "$tmp/.config/runnerbay/linux-22.json" "$tmp/inventory"
+echo 'skill OK'
 echo '# corrupt' >> "$tmp/build/runnerbay.sh"
 reject bash "$tmp/build/install.sh"
 cmp "$cli" runnerbay.sh

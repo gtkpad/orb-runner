@@ -5,7 +5,14 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d .runnerbay-build.XXXXXXXX)
 trap 'rm -f "$tmp/runnerbay.sh" "$tmp/install.sh"; rmdir "$tmp"' EXIT
 {
-  cat src/{cli,github,inventory,runners}.sh src/providers/{orbstack,utm,tart,docker,native}.sh
+  cat src/{cli,skill,github,inventory,runners}.sh src/providers/{orbstack,utm,tart,docker,native}.sh
+  echo "skill_guide() { cat <<'GUIDE'"
+  cat src/guide.md
+  printf 'GUIDE\n}\n'
+  echo "skill_content() { cat <<'SKILL'"
+  cat src/SKILL.md
+  skill_digest=$(shasum -a 256 < src/SKILL.md | cut -d' ' -f1)
+  printf '<!-- runnerbay:sha256=%s -->\nSKILL\n}\n' "$skill_digest"
   echo 'adjust_workflows() {'
   echo '  cd "$(git rev-parse --show-toplevel)"'
   echo "  python3 -I - \"\$systems\" \"\$mode\" <<'PY'"

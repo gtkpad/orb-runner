@@ -14,6 +14,7 @@ need_brew() {
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
+  runnerbay skill [--help]  Guia offline e instalação opcional para agentes de IA
   runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
   runnerbay install dono/repo --os macos --mode native
@@ -56,6 +57,7 @@ main() {
   requested=''; mode=vm
   all=0; shared=0; patch=0; count=0; targets=()
   case "${1:-}" in
+    skill) shift; skill "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac

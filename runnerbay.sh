@@ -14,6 +14,7 @@ need_brew() {
 usage() {
   cat <<'HELP'
 RunnerBay — runners privados no Mac
+  runnerbay skill [--help]  Guia offline e instalação opcional para agentes de IA
   runnerbay doctor [--os SISTEMA]
   runnerbay install [--os linux|macos|windows]
   runnerbay install dono/repo --os macos --mode native
@@ -56,6 +57,7 @@ main() {
   requested=''; mode=vm
   all=0; shared=0; patch=0; count=0; targets=()
   case "${1:-}" in
+    skill) shift; skill "$@"; return ;;
     register|install|doctor|status|start|stop|restart|logs) action=$1; shift ;;
   esac
   case "${1:-}" in -h|--help) usage; return;; esac
@@ -149,6 +151,145 @@ main() {
   printf '%d de %d runner(s) confirmado(s) online.\n' "$((total-errors))" "$total"
   [ "$errors" = 0 ] || exit 1
   if [ "$patch" = 1 ]; then adjust_workflows; else echo 'Workflows intactos.'; fi
+}
+skill_help() {
+  cat <<'HELP'
+runnerbay skill                                         Guia operacional offline
+runnerbay skill --status [--target agents|claude|all]    Instalações globais e locais
+runnerbay skill --install   --global|--local [--target agents|claude|all]
+runnerbay skill --uninstall --global|--local [--target agents|claude|all]
+runnerbay skill --help
+
+Escolha um escopo para instalar, atualizar ou remover a skill runnerbay.
+--global usa a pasta pessoal. --local usa a raiz do repositório Git atual.
+Por padrão, all seleciona .agents/skills e .claude/skills. Cada destino
+recebe runnerbay/SKILL.md. Arquivos externos ou editados são preservados.
+HELP
+}
+
+skill_state() {
+  local base=$1 dir=$2 file=$2/SKILL.md part digest
+  for part in "$base" "${dir%/skills/runnerbay}" "${dir%/runnerbay}" "$dir"; do
+    if [ -L "$part" ] || { [ -e "$part" ] && [ ! -d "$part" ]; }; then
+      echo 'conflito de caminho'; return
+    fi
+    if [ ! -d "$part" ]; then echo ausente; return; fi
+    if [ ! -x "$part" ]; then echo 'conflito de acesso'; return; fi
+  done
+  if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+    echo 'conflito de caminho'
+  elif [ ! -e "$file" ]; then
+    echo ausente
+  elif [ ! -r "$file" ]; then
+    echo 'conflito de acesso'
+  elif skill_content | cmp -s - "$file"; then
+    echo instalada
+  else
+    # O marcador só vale se o corpo ainda corresponder ao hash da instalação.
+    digest=$(LC_ALL=C sed '$d' < "$file" | shasum -a 256 | cut -d' ' -f1) || return 1
+    if printf '<!-- runnerbay:sha256=%s -->\n' "$digest" | cmp -s - <(tail -n 1 "$file"); then
+      echo desatualizada
+    else
+      echo 'conflito com arquivo externo ou modificado'
+    fi
+  fi
+}
+
+skill_write() (
+  local base=$1 dir=$2 state=$3 file=$2/SKILL.md temp
+  if [ "$operation" = --install ]; then
+    mkdir -p "$dir"
+    temp=$(mktemp "$dir/.runnerbay.XXXXXXXX")
+    trap 'rm -f "$temp"' EXIT
+    skill_content > "$temp"
+    chmod 644 "$temp"
+  fi
+  [ "$(skill_state "$base" "$dir")" = "$state" ] || fail "Destino alterado: $file"
+  if [ "$operation" = --uninstall ]; then
+    rm "$file"
+    rmdir "$dir" 2>/dev/null || true
+    echo "Removida: $file"
+  else
+    mv -f "$temp" "$file"
+    trap - EXIT
+    if [ "$state" = ausente ]; then echo "Instalada: $file"; else echo "Atualizada: $file"; fi
+  fi
+)
+
+skill() {
+  local operation='' scope='' target='' repo='' names
+  if [ "$#" = 0 ]; then skill_guide; return; fi
+  if [ "$#" = 1 ]; then
+    case "$1" in -h|--help) skill_help; return ;; esac
+  fi
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --install|--uninstall|--status)
+        [ -z "$operation" ] || fail 'Escolha uma única operação de skill.'
+        operation=$1 ;;
+      --local|--global)
+        [ -z "$scope" ] || fail 'Escolha um único escopo de skill.'
+        scope=$1 ;;
+      --target)
+        [ -z "$target" ] || fail 'Informe --target apenas uma vez.'
+        shift
+        case "${1:-}" in agents|claude|all) target=$1 ;; *) fail 'Use --target agents, claude ou all.' ;; esac ;;
+      *) fail "Opção inválida para skill: $1" ;;
+    esac
+    shift
+  done
+  case "$operation" in
+    --status) [ -z "$scope" ] || fail 'O status da skill já inclui os dois escopos.' ;;
+    --install|--uninstall)
+      [ -n "$scope" ] || fail 'Informe --global ou --local.'
+      [ "$(uname -s)" = Darwin ] && [ "$(id -u)" != 0 ] || fail 'Execute no Mac sem sudo.' ;;
+    *) fail 'Informe --install, --uninstall ou --status.' ;;
+  esac
+  case "${target:-all}" in all) names=(agents claude) ;; *) names=("$target") ;; esac
+  if [ "$scope" != --global ]; then
+    # A substituição de comando descartaria quebras de linha no fim do nome.
+    repo=$(git rev-parse --show-toplevel 2>/dev/null && printf .) || repo=''
+    repo=${repo%$'\n.'}
+    [ "$scope" != --local ] || [ -n "$repo" ] || fail 'Execute --local em um repositório Git.'
+  fi
+  case "$scope" in
+    --global) skill_scope "$HOME" ;;
+    --local) skill_scope "$repo" ;;
+    *)
+      echo 'Global'
+      skill_scope "$HOME"
+      if [ -n "$repo" ]; then
+        echo 'Local'
+        skill_scope "$repo"
+      else
+        echo 'Local indisponível fora de um repositório Git.'
+      fi ;;
+  esac
+}
+
+skill_scope() {
+  local base=$1 name dir state parent paths=() states=() count=0 i conflicts=0
+  [[ "$base" = /* && -d "$base" ]] || fail "Diretório inválido: $base"
+  for name in "${names[@]}"; do
+    dir=$base/.$name/skills/runnerbay
+    state=$(skill_state "$base" "$dir") || fail "Falha ao conferir $dir/SKILL.md"
+    if [ "$operation" = --status ]; then
+      printf '%s: %s\n' "$dir/SKILL.md" "$state"
+      continue
+    fi
+    case "$operation:$state" in
+      --install:instalada|--uninstall:ausente) echo "Preservada ($state): $dir/SKILL.md"; continue ;;
+      *:conflito*) echo "$state: $dir/SKILL.md" >&2; conflicts=1; continue ;;
+    esac
+    parent=$dir
+    while [ -n "$parent" ] && [ ! -d "$parent" ]; do parent=${parent%/*}; done
+    [ -w "$parent" ] || fail "Sem permissão de escrita: $parent"
+    paths[count]=$dir; states[count]=$state; count=$((count+1))
+  done
+  [ "$conflicts" = 0 ] || fail 'Conflito na skill. Nenhum arquivo alterado.'
+  for ((i=0; i<count; i++)); do
+    skill_write "$base" "${paths[i]}" "${states[i]}"
+  done
 }
 authenticate() {
   if ! command -v gh >/dev/null 2>&1; then
@@ -1334,6 +1475,136 @@ native_service() {
   if [[ "$state" = *"state = running"* ]]; then service=active; fi
 }
 native_logs() { native_control logs; }
+skill_guide() { cat <<'GUIDE'
+# RunnerBay para agentes de IA
+
+Use este guia offline com a CLI instalada no Mac, sem sudo. Os comandos de
+operação podem acessar o GitHub. Substitua dono/projeto pelo nome completo
+do repositório privado e ativo. Use somente código e workflows confiáveis.
+Antes de alterar recursos, confira o escopo autorizado e os projetos afetados.
+Nunca coloque tokens em argumentos, arquivos de inventário ou relatórios.
+
+## Diagnóstico
+
+- Comece com `runnerbay --help` e `runnerbay status`. Sem argumentos,
+  `runnerbay` tenta registrar o origin do clone ou solicita um projeto.
+- Confira a conta com `gh auth status` e a permissão para administrar runners.
+  Use `runnerbay doctor --os linux --mode vm`, substituindo sistema e modo
+  pelos escolhidos. Leia os avisos de ferramentas, arquitetura, RAM e disco.
+- Confira o origin e a visibilidade antes do registro. Um inventário vazio
+  não garante que a máquina ou o registro remoto esteja ausente.
+
+## Escolha do ambiente e etiqueta do job
+
+| Sistema | Modo | Quando usar | runs-on |
+| --- | --- | --- | --- |
+| linux | vm | Ubuntu no OrbStack, Docker, Compose ou serviços | orbstack |
+| linux | container | Linux ARM64 sem Docker interno, na VM do OrbStack | runnerbay-linux-container-arm64 |
+| macos | native | Mac ARM64 físico, conta padrão dedicada por projeto | runnerbay-macos-native-arm64 |
+| macos | vm | Tart ARM64 experimental, sem Xcode completo na base | runnerbay-macos-arm64 |
+| windows | vm | UTM ARM64 experimental, requer ISO compatível | runnerbay-windows-arm64 |
+
+O padrão é Linux em VM. Tart e UTM exigem Apple Silicon e só uma dessas
+VMs RunnerBay pode ficar ativa por vez. Os ambientes persistem entre jobs.
+Para container e native, use somente a etiqueta indicada, sem self-hosted.
+
+## Preparação e registro
+
+`runnerbay install --os linux --mode vm` prepara o ambiente e pode instalar
+dependências e abrir o navegador para autenticação. Troque o par de opções
+conforme a tabela. O exemplo registra e consulta um runner Linux em VM.
+
+```bash
+runnerbay register dono/projeto --os linux --mode vm
+runnerbay status linux dono/projeto --mode vm
+```
+
+Para macOS nativo, obtenha o ID com `gh api repos/dono/projeto --jq .id`.
+O operador deve reservar a conta padrão rbID sem credenciais pessoais.
+Somente com autorização específica para a preparação administrativa, use
+`runnerbay install dono/projeto --os macos --mode native`. Depois execute
+`runnerbay register dono/projeto --os macos --mode native` se autorizado.
+
+O registro aceita vários projetos e uma lista como `--os linux,macos` em VM.
+Confira a contagem final. Uma falha parcial preserva sucessos anteriores.
+Repita apenas as operações necessárias, mantendo o modo e o compartilhamento.
+
+## Compartilhamento
+
+`runnerbay register dono/api dono/web --os linux --mode vm --compartilhar`
+cria serviços separados na mesma máquina. Compartilhe apenas entre projetos
+do mesmo proprietário e de confiança mútua. Docker dá controle sobre a VM.
+Mesmo com filtro de projeto, parar ou reiniciar afeta toda a máquina.
+Use `--todos` somente se o pedido abranger todos os projetos pessoais
+privados ativos. Essa opção substitui a lista e não vale para native.
+
+## Gerenciamento
+
+Use o sistema logo depois do comando e especifique o modo para evitar
+ambiguidade. Sem filtro de projeto a operação pode atingir várias máquinas.
+Escolha somente a ação solicitada.
+
+```bash
+runnerbay status linux dono/projeto --mode vm
+runnerbay logs linux dono/projeto --mode vm
+runnerbay start linux dono/projeto --mode vm
+runnerbay stop linux dono/projeto --mode vm
+runnerbay restart linux dono/projeto --mode vm
+```
+
+Confira os outros projetos da máquina. Não force parada ou reinício com job
+ativo, serviço inacessível ou estado incerto. Revise dados privados nos logs.
+
+## Workflows
+
+O registro comum preserva os workflows. Para registrar e ajustar o clone
+atual, confira o origin, `git status --short` e a autorização para ambos.
+Use `runnerbay register --os linux --mode vm --ajustar` sem listar projetos,
+com Python 3.8+ e o mesmo modo e compartilhamento do registro original.
+O ajuste só ocorre após o registro bem-sucedido. Preserva arquivos com
+edições locais e ignora seleções complexas, como matrizes e expressões.
+Revise `git diff -- .github/workflows`, dependências indiretas, arquitetura
+e jobs ignorados. Não publique sem autorização. Nos jobs já ajustados e
+publicados, a variável de repositório USE_GITHUB_RUNNER=true volta ao GitHub
+para novas execuções. Use false para voltar ao runner local.
+
+## Recuperação e verificação
+
+- Em 403 ou 404, confira conta, acesso e proprietário. Diante de mudança de
+  visibilidade ou identidade, suspenda novas partidas. Preserve inventário,
+  serviços e configurações para investigar. Não force uma substituição.
+- No Ubuntu com serviço inativo, confira logs, identidade e ausência de jobs
+  antes de repetir o registro original. Para container ou serviço nativo sem
+  inventário, investigue a divergência antes de registrar novamente.
+- Repita o status com os mesmos filtros. Confira máquina, serviço, GitHub,
+  job e eventuais avisos de ID. Depois de iniciar, espere máquina em execução,
+  serviço ativo e runner online. Após parar, confirme a máquina parada.
+- Para job em fila, confira Mac acordado, disponibilidade, etiqueta exata,
+  variável de retorno e versão publicada do workflow. Só dispare um job
+  se autorizado. Verifique no GitHub o runner selecionado e o resultado.
+  Relate separadamente diagnóstico, registro online e execução real.
+GUIDE
+}
+skill_content() { cat <<'SKILL'
+---
+name: runnerbay
+description: Gerencia runners privados do GitHub Actions com RunnerBay no Mac. Use para registrar, diagnosticar ou controlar runners e ajustar runs-on. Use for RunnerBay self-hosted runner setup, troubleshooting and workflow routing on macOS, Linux or Windows.
+---
+
+Confira se `runnerbay --help` lista o subcomando `skill`. Se a CLI ou o
+subcomando estiver indisponível, pare e informe o problema. Versões antigas
+podem interpretar `skill` como um pedido de registro.
+Depois execute `runnerbay skill` e consulte o guia antes de agir. Se falhar,
+pare. Não improvise comandos nem execute `runnerbay` sem argumentos, pois
+isso pode registrar um runner.
+
+Confirme o projeto privado, o sistema, o modo e o alcance da operação autorizada.
+Execute sem sudo. A preparação administrativa nativa exige autorização específica.
+Preserve tokens, alterações locais e jobs em execução. Confira o resultado com
+`runnerbay status` e diferencie registro online de job concluído.
+<!-- runnerbay:sha256=32dc7ebbde3c217b972e308fbb98081fc8fd78d0fd810eed036ddb6bbe0f44e7 -->
+SKILL
+}
 adjust_workflows() {
   cd "$(git rev-parse --show-toplevel)"
   python3 -I - "$systems" "$mode" <<'PY'
