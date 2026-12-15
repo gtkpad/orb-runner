@@ -1,0 +1,33 @@
+name: test
+on: push
+jobs:
+  simple:
+    runs-on: 'ubuntu-24.04' # keep
+    container: ubuntu
+  matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {node: [20, 22]}
+  win:
+    runs-on: windows-latest
+  mac:
+    runs-on: macos-15
+  reusable:
+    uses: a/b/.github/workflows/job.yml@v1
+  docker:
+    runs-on: windows-2022
+    services:
+      db:
+        image: postgres
+  container:
+    runs-on: macos-latest
+    container: ubuntu
+  dynamic:
+    runs-on: ${{ matrix.os }}
+  ambiguous:
+    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+  script:
+    steps:
+      - run: |
+          runs-on: ubuntu-latest
